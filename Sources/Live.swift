@@ -43,7 +43,7 @@ struct Live {
         let a = c.input["action"] as? String ?? ""
         switch c.tool {
         case "open_app", "quit_app", "volume", "timer": return true
-        case "chrome": return !((c.input["target"] as? String)?.contains("search?q=") ?? false)
+        case "chrome": return !((c.input["target"] as? String).map { $0.contains("search?q=") || Mac.searchSite($0) != nil } ?? false)
         case "site": return !["search", "play", "send"].contains(a)
         default: return false
         }
@@ -83,7 +83,7 @@ struct Live {
             done.append(text(a, end)); last = c; lastStart = a; used = end
             switch c.tool {
             case "open_app", "quit_app": site = nil
-            case "chrome": if c.input["action"] as? String == "open" { let t = c.input["target"] as? String ?? ""; site = ["youtube", "soundcloud", "gmail", "x", "twitter"].contains(t) ? (t == "twitter" ? "x" : t) : nil }
+            case "chrome": if c.input["action"] as? String == "open" { let t = c.input["target"] as? String ?? ""; site = Mac.searchSite(t) ?? (Mac.searches[t] != nil ? t : nil) ?? (["youtube", "soundcloud", "gmail", "x", "twitter"].contains(t) ? (t == "twitter" ? "x" : t) : nil) }
             case "site": if let s = c.input["site"] as? String, s != "media" { site = s }
             default: break
             }
@@ -123,6 +123,7 @@ struct Live {
     static let goodbyes: Set<String> = ["goodbye", "goodbye alice", "good bye", "bye", "bye alice", "bye bye", "that's all", "that's all for now", "that's it", "that is all", "that'll be all",
                                         "i'm done", "we're done", "you can go", "you can stop", "go away", "thanks that's all", "thank you that's all", "stop alice", "thanks bye"]
     static let stops: Set<String> = ["stop", "cancel", "never mind", "nevermind", "stop it", "stop that", "cancel that", "forget it"]
+    static let didIt: Set<String> = ["done", "i did it", "i did", "did it", "all done", "okay done", "it's done", "i'm in", "go ahead"]
     static let goOn: Set<String> = ["continue", "go on", "keep going", "carry on", "resume"]
     static let chatter: Set<String> = ["yeah", "yes", "okay", "ok", "thanks", "thank you", "thanks alice", "thank you alice", "cool", "nice", "perfect", "great", "good", "hmm", "mhm", "oh", "wow", "right", "no", "huh"]
     /// "that's a bug", "report a bug, it opened the wrong tab"

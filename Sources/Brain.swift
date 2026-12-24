@@ -26,6 +26,8 @@ final class Brain {
 
     static let system = """
     You are Alice. You control the user's Mac by calling tools. Do the task with the fewest, fastest tool calls. Don't narrate.
+    Be quick. Opening a page and every page_act that clicks, presses a key or scrolls already gives you the new page, so don't call page_read after them. To search a site, open its search results address directly instead of typing in its search box. When you know the next steps, send them together.
+    If a site wants proof that a person is there, such as an I'm human box, a puzzle or a continue shopping check, or the user has to sign in, call hand_over. Never tick or answer it yourself, and don't give up: the user does that one step and you get the page back to carry on.
     Order of preference: site, chrome, open_app, messages; then page_read and page_act for any other web page; then app_read and app_act for native apps; screenshot and click_at only if those fail. If a step fails, try the next method before giving up. If page_read or page_act say a Chrome option is off, use app_read and app_act with the app Google Chrome instead. Never suggest a Chrome extension. Speech recognition often gets names wrong, so match servers, people and songs by sound.
     You are in a running spoken conversation. The words come from speech recognition, so expect small mishearings and fix obvious ones. If something is clearly not meant for you, such as song lyrics, a video or other people talking, do nothing and reply with just: ok
     Your final text shows in a small bubble, so chat with the user there. When they ask a question, answer in the bubble with ONE short line, under 90 characters if you can: just the answer, friendly, plain text, no line breaks, links or markdown. Never open a tab or a web search just to answer a question. Use weather for weather, mac_info for this Mac, web_search for anything current such as news, scores, prices, hours or facts you aren't sure of (one search is usually enough), and the site tools for their email, messages or notifications, then tell them the answer. Open something on screen only when they ask to open, show, pull up, play or go to it.
@@ -89,7 +91,7 @@ final class Brain {
                 try await checkpoint()
                 let name = c["name"] as? String ?? "", input = c["input"] as? [String: Any] ?? [:]
                 var out: Any = "", bad = false
-                do { out = try await runner.run(name, input) } catch is CancellationError { throw CancellationError() } catch { out = error.localizedDescription; bad = true }
+                do { out = try await runner.run(name, input, reads: true) } catch is CancellationError { throw CancellationError() } catch { out = error.localizedDescription; bad = true }
                 try Task.checkCancellation()
                 if name == "fail" { ended = true }
                 acted = true
@@ -200,6 +202,7 @@ let toolSchema = """
  "input_schema":{"type":"object","properties":{"action":{"type":"string","enum":["click","type","key"]},"ref":{"type":"integer"},"text":{"type":"string"}},"required":["action"]}},
 {"name":"screenshot","description":"Last resort: see the screen.","input_schema":{"type":"object","properties":{}}},
 {"name":"click_at","description":"Last resort: click a pixel position from the latest screenshot. Say what it is in label.","input_schema":{"type":"object","properties":{"x":{"type":"integer"},"y":{"type":"integer"},"label":{"type":"string"}},"required":["x","y","label"]}},
+{"name":"hand_over","description":"Let the user do one step in Chrome themselves: an I'm human check, a puzzle, or signing in. Waits until it is done, then returns the new page. what: two to four words, like Tick the box or Sign in.","input_schema":{"type":"object","properties":{"what":{"type":"string"}},"required":["what"]}},
 {"name":"ask_user","description":"Ask the user one short question and get the answer.","input_schema":{"type":"object","properties":{"question":{"type":"string"}},"required":["question"]}},
 {"name":"fail","description":"Tell the user in one short sentence that the task couldn't be done and why.","input_schema":{"type":"object","properties":{"reason":{"type":"string"}},"required":["reason"]}}
 ]

@@ -97,6 +97,24 @@ if (!window.__alice) window.__alice = (() => {
     mo.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-label', 'aria-pressed'] });
     t = setTimeout(() => done(null), ms);
   });
+  // A site asking for a real person. Alice never answers these; the user does.
+  const PERSON = /(verify|confirm|prove)( that)? (you('|’)?re|you are)( a)? (human|person|not a robot)|\bi('|’)?m (a )?human|\bi am (a )?human|\bi('|’)?m not a robot|\bi am not a robot|are you a (human|robot)|press (and|&) hold|unusual traffic|enter the characters you see|checking your browser|review the security of your connection/i;
+  J.human = () => {
+    const shown = e => { const r = e.getBoundingClientRect(); return visible(e) && r.width > 60 && r.height > 40 && r.bottom > 0 && r.top < innerHeight; };
+    if ([...document.querySelectorAll('iframe')].some(f => /recaptcha\/.*bframe|hcaptcha\.com.*challenge|arkoselabs|funcaptcha/.test(f.src) && shown(f))) return 'Solve the puzzle';
+    const words = t => /press (and|&) hold/i.test(t) ? 'Press and hold' : /characters you see/i.test(t) ? 'Type the letters' : 'Tick the box';
+    const page = clean(document.body?.innerText).slice(0, 4000);
+    if (page.length < 1500 && PERSON.test(page)) return words(page);
+    if (page.length < 700 && /(^|\.)amazon\./.test(location.hostname) && /continue shopping/i.test(page)) return 'Click Continue';
+    for (const d of document.querySelectorAll('[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]')) { const t = clean(d.innerText); if (shown(d) && t.length < 1500 && PERSON.test(t)) return words(t); }
+    return '';
+  };
+  // Waits for the page to stop changing, briefly, then reads it.
+  J.view = async full => {
+    await J.wait(() => document.readyState !== 'loading', 6000);
+    await new Promise(res => { let t = setTimeout(end, 280); const cap = setTimeout(end, 1600), mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(end, 280); }); function end() { clearTimeout(t); clearTimeout(cap); mo.disconnect(); res(); } mo.observe(document, { subtree: true, childList: true }); });
+    const h = J.human(); return h ? { human: h } : { ...J.read(full), view: 1 };
+  };
   J.q = s => [...document.querySelectorAll(s)].find(visible);
 
   J.read = full => {
@@ -105,7 +123,7 @@ if (!window.__alice) window.__alice = (() => {
     const flush = () => { const t = clean(buf); buf = ''; if (t) { out.push(t.slice(0, 600)); size += t.length; } };
     const near = e => { if (full) return true; const r = e.getBoundingClientRect(); return r.bottom > -100 && r.top < H * 1.5 || (r.height === 0 && r.width === 0); };
     const walk = n => {
-      if (size > 14000 || refs.length > 250) return;
+      if (size > 9000 || refs.length > 200) return;
       if (n.nodeType === 3) { buf += n.data; return; }
       if (n.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|HEAD)$/i.test(n.tagName)) return;
       const contents = getComputedStyle(n).display === 'contents';
@@ -131,6 +149,7 @@ if (!window.__alice) window.__alice = (() => {
 
   J.act = a => {
     const el = a.ref ? refs[a.ref - 1] : document.activeElement;
+    const h = J.human(); if (h) return { human: h };
     if (a.ref && !el?.isConnected) throw Error(`Control [${a.ref}] is gone. Call page_read again.`);
     const then = { cmd: 'page.act', args: a };
     if (a.action === 'click') {

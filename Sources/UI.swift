@@ -67,6 +67,7 @@ final class Pill: NSObject, NSTextFieldDelegate {
     static let height: CGFloat = 39
     private let panel = KeyPanel(NSRect(x: 0, y: 0, width: 154, height: 39))
     private let back = ClickView(), mark = Mark(), word = NSTextField(labelWithString: ""), field = NSTextField()
+    private var held: String?
     private var base: Look?, notice: DispatchWorkItem?, token = 0
     var onSubmit: ((String) -> Void)?, onEsc: (() -> Void)?, onClick: (() -> Void)?
     var view: NSView { back }
@@ -110,9 +111,18 @@ final class Pill: NSObject, NSTextFieldDelegate {
         notice = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6 + Double(s.count) / 14, execute: w)
     }
+    /// Something the user has to do. Stays until it is done.
+    func hold(_ s: String?) {
+        #if TESTCLI
+        print("HOLD", s ?? "-")
+        #endif
+        held = s
+        if notice == nil, let b = base { draw(b) }
+    }
     func hear(_ level: CGFloat) { mark.level = level }
 
     private func draw(_ look: Look) {
+        if let held { place(held, .full); return }
         switch look {
         case .listening: place("Listening", .listening)
         case .working: place("Thinking", .working)

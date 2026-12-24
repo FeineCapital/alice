@@ -41,6 +41,14 @@ enum Fast {
             let site = g[1].isEmpty ? g[2] : g[1], q = g[0].isEmpty ? g[3] : g[0]
             return ("site", ["site": site.replacingOccurrences(of: " ", with: ""), "action": "search", "query": q])
         }
+        let shops = "amazon|ebay|walmart|etsy|best buy|reddit|wikipedia|google maps|google", picky = "^(?:my|this|that|it|one|the (?:first|second|third|last|best|cheapest|other|next|one))\\b"
+        if let g = m("(?:search|search for|look for|look up|find|find me|shop for) (.+) on (\(shops))|(?:search|check) (\(shops)) for (.+)") {
+            let site = g[1].isEmpty ? g[2] : g[1], q = g[0].isEmpty ? g[3] : g[0]
+            if q.range(of: picky, options: .regularExpression) == nil, let u = Mac.search(site, q) { return ("chrome", ["action": "open", "target": u]) }
+        }
+        if let ctx, Mac.searches[ctx] != nil, let g = m("(?:search|find|look up|look for|shop for)(?: up)?(?: me)?(?: for)?(?: some| a| an)? (.+)"), g[0].range(of: picky, options: .regularExpression) == nil, let u = Mac.search(ctx, g[0]) {
+            return ("chrome", ["action": "open", "target": u])
+        }
         // On a site already: "search ..." and "play ..." mean there
         if let ctx, ["youtube", "soundcloud", "gmail", "x"].contains(ctx) {
             let vague: Set<String> = ["this", "that", "it", "one", "something", "this song", "that song", "the song", "a song", "this video", "that video", "a video", "the video", "this one", "that one", "another one", "another", "songs", "music", "some music", "the next one", "the second one", "the third one", "the last one", "the other one"]

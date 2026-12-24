@@ -248,6 +248,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func finished(_ text: String) {
         let whole = Live.key(text), nothingYet = live.done.isEmpty
         if nothingYet, Live.stops.contains(whole) { if task != nil { Log.action("task stopped by user"); cancelTask(); rest(); pill.say("Stopped") } else { stop() }; return }
+        if nothingYet, handing, Live.goOn.contains(whole) || Live.didIt.contains(whole) { handed = true; return }
         if nothingYet, task != nil, paused, Live.goOn.contains(whole) { paused = false; watch(); go(.working); return }
         if nothingYet, Live.settings.contains(whole) { dash.show(); if task == nil { rest() }; return }
         if nothingYet, Live.offs.contains(whole) { turnOff(); return }
@@ -387,6 +388,22 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: pause when the user takes over
 
+    /// Asks the user to do one step themselves, in a few words under the notch, and waits until it is done.
+    /// Moving the mouse doesn't pause the task here, since that is the whole point.
+    private var handing = false, handed = false
+    func handOver(_ words: String, until done: @escaping () async -> Bool) async -> Bool {
+        Log.action("waiting for the user: \(words)")
+        handing = true; handed = false; pill.hold(words)
+        defer { handing = false; pill.hold(nil); watch() }
+        let end = Date().addingTimeInterval(180)
+        while Date() < end, !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            if handed { return true }
+            if await done() { return !Task.isCancelled }
+        }
+        return false
+    }
+
     private func watch() { watchStart = Date().addingTimeInterval(0.6); watchMouse = NSEvent.mouseLocation }
 
     private func checkpoint() async throws {
@@ -398,7 +415,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func watchInput() async {
         while !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 120_000_000)
-            guard state == .working, !paused, !Task.isCancelled else { continue }
+            guard state == .working, !paused, !handing, !Task.isCancelled else { continue }
             let since = Date().timeIntervalSince(watchStart)
             let m = NSEvent.mouseLocation
             if since < 0 { watchMouse = m; continue }

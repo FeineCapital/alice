@@ -156,6 +156,21 @@ final class Pages {
     }
     private func dict(_ v: Any?) -> [String: Any] { v as? [String: Any] ?? [:] }
 
+    /// The page once it has settled. A page that is still changing under us is simply looked at again.
+    private func view(_ t: Tab, _ full: Bool) async throws -> [String: Any] {
+        for _ in 0..<5 {
+            try Task.checkCancellation()
+            if let r = try? await page(t, "view", [full], secs: 9) as? [String: Any], r["view"] != nil || r["human"] != nil { var r = r; r["tab"] = t.id; return r }
+            try await Task.sleep(nanoseconds: 300_000_000)
+        }
+        throw Failure("The page didn't finish loading.")
+    }
+    /// Waits for a page that was just opened to be the one in front, then reads it.
+    func arrived(_ u: URL) async throws -> [String: Any] {
+        for _ in 0..<20 { if let t = try? await active(), t.host == u.host || t.host.hasSuffix("." + (u.host ?? "-")) { break }; try await Task.sleep(nanoseconds: 125_000_000) }
+        return try await view(try await active(), false)
+    }
+
     // MARK: site actions
 
     private func play(_ t: Tab, _ r: Any?) async throws -> [String: Any] {
@@ -194,13 +209,22 @@ final class Pages {
         let n = (a["index"] as? NSNumber)?.intValue ?? 1, ok = a["approved"] ?? NSNull()
 
         switch cmd {
-        case "page.read": return dict(try await page(try await active(), "read", [a["full"] as? Bool ?? false]))
+        case "page.read", "page.view":
+            var t = try await tab(); if t == nil { t = try await active() }
+            return try await view(t!, a["full"] as? Bool ?? false)
+        case "page.sign": let t = try await active(); return ["text": t.url]
         case "page.act":
             var t = try await tab(); if t == nil { t = try await active() }
             var r = dict(try await page(t!, "act", [a.filter { $0.key != "tab" }]))
             // Approval stays tied to this tab
             if var c = r["confirm"] as? [String: Any], var then = c["then"] as? [String: Any], var args = then["args"] as? [String: Any] { args["tab"] = t!.id; then["args"] = args; c["then"] = then; r["confirm"] = c }
-            return r
+            if r["human"] != nil { r["tab"] = t!.id; return r }
+            // Anything that can change the page comes back with the new page, so nobody has to ask again
+            if r["confirm"] != nil || (a["action"] as? String == "type" && a["enter"] as? Bool != true) { return r }
+            try await Task.sleep(nanoseconds: 150_000_000)
+            var v = try await view(t!, false)
+            if let s = v["text"] as? String { v["text"] = "Done. The page now:\n" + s }
+            return v
 
         case "site.soundcloud.search": _ = try await visit("https://soundcloud.com/search/sounds?q=" + enc(try need("query")), Self.sc); return ["front": true]
         case "site.soundcloud.play": let t = try await visit("https://soundcloud.com/search/sounds?q=" + enc(try need("query")), Self.sc); return try await play(t, page(t, "scFirst"))

@@ -12,7 +12,10 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def out(s, code, ct, b): s.send_response(code); s.send_header("Content-Type", ct); s.send_header("Content-Length", str(len(b))); s.end_headers(); s.wfile.write(b)
     def do_HEAD(s): s.send_response(405); s.send_header("Content-Length", "0"); s.end_headers()
-    def do_GET(s): s.out(200, "text/html", PAGE.encode())
+    def do_GET(s):
+        shop = "<title>Shop</title><h1>Shop</h1><p>%s</p><a href=/check>Earbuds</a> <button onclick=\"document.body.append('Added to your list')\">Pick</button>"
+        check = "<title>One moment</title><p>Check the box to continue</p><label><input type=checkbox id=box onchange=\"setTimeout(()=>location='/results',300)\"> I am a human</label>"
+        s.out(200, "text/html", (check if s.path == "/check" else shop % "Results: earbuds one, earbuds two" if s.path == "/results" else shop % "Welcome" if s.path == "/shop" else PAGE).encode())
     def do_POST(s):
         r = json.loads(s.rfile.read(int(s.headers["Content-Length"]))); m = r["messages"]
         assert s.headers["x-api-key"] and s.headers["anthropic-version"] == "2026-10-21"

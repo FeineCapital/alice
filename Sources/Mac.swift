@@ -59,7 +59,7 @@ enum Mac {
     static let chromeID = "com.google.Chrome"
     /// Same-site moves stay in the tab. "here" uses the tab in front, "any" also looks for another tab of that site, "switch" only brings that tab forward.
     enum Reuse: String { case none, here, any, `switch` }
-    static func staysInTab(_ u: URL) -> Bool { ["www.youtube.com", "soundcloud.com", "www.google.com"].contains(u.host ?? "") || u.path.hasPrefix("/search") }
+    static func staysInTab(_ u: URL) -> Bool { ["www.youtube.com", "soundcloud.com", "www.google.com"].contains(u.host ?? "") || u.path.hasPrefix("/search") || searchSite(u.absoluteString) != nil }
 
     @MainActor static func chromeOpen(_ url: URL, reuse: Reuse = .none) async throws {
         if reuse != .none, let host = url.host, !NSRunningApplication.runningApplications(withBundleIdentifier: chromeID).isEmpty {
@@ -115,7 +115,13 @@ enum Mac {
                         "gmail": "https://mail.google.com/mail/u/0/", "my email": "https://mail.google.com/mail/u/0/", "discord web": "https://discord.com/channels/@me",
                         "google": "https://www.google.com", "github": "https://github.com", "reddit": "https://www.reddit.com", "instagram": "https://www.instagram.com",
                         "facebook": "https://www.facebook.com", "claude": "https://claude.ai", "chatgpt": "https://chatgpt.com", "netflix": "https://www.netflix.com",
-                        "amazon": "https://www.amazon.com", "google maps": "https://maps.google.com", "google calendar": "https://calendar.google.com", "google drive": "https://drive.google.com"]
+                        "amazon": "https://www.amazon.com", "ebay": "https://www.ebay.com", "walmart": "https://www.walmart.com", "etsy": "https://www.etsy.com", "best buy": "https://www.bestbuy.com", "wikipedia": "https://en.wikipedia.org", "google maps": "https://maps.google.com", "google calendar": "https://calendar.google.com", "google drive": "https://drive.google.com"]
+
+    /// Where a site's own search lives, so "search ..." opens the results directly.
+    static let searches = ["amazon": "https://www.amazon.com/s?k=", "ebay": "https://www.ebay.com/sch/i.html?_nkw=", "walmart": "https://www.walmart.com/search?q=", "etsy": "https://www.etsy.com/search?q=", "best buy": "https://www.bestbuy.com/site/searchpage.jsp?st=",
+                           "reddit": "https://www.reddit.com/search/?q=", "wikipedia": "https://en.wikipedia.org/w/index.php?search=", "google maps": "https://www.google.com/maps/search/", "google": "https://www.google.com/search?q="]
+    static func searchSite(_ url: String) -> String? { searches.first { url.hasPrefix($0.value) }?.key }
+    static func search(_ site: String, _ q: String) -> String? { searches[site].map { $0 + (q.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "") } }
 
     static func webURL(_ t: String) -> URL? {
         let s = t.trimmingCharacters(in: .whitespaces)

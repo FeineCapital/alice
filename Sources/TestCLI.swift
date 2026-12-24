@@ -40,6 +40,9 @@ import AppKit
         ok(Live.settings.contains(Live.key("Open your settings.")), "settings phrase"); f("open settings", "open_app settings")
         func woken(_ s: String) -> String? { Listener.wake.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)).flatMap { Range($0.range, in: s) }.map { String(s[$0.upperBound...]) } }
         ok(woken("Hey Alice, open YouTube") == "open YouTube" && woken("make a list") == nil && woken("hey travis open") == nil, "wake word"); live("hey alice turn off", 0, "turn off"); ok(Live.settings.contains("open alice settings") && Live.offs.contains("turn off alice"), "alice phrases")
+        f("search amazon for wireless earbuds", "chrome open https://www.amazon.com/s?k=wireless%20earbuds"); f("find running shoes on ebay", "chrome open https://www.ebay.com/sch/i.html?_nkw=running%20shoes"); f("search for some socks", "chrome open https://www.amazon.com/s?k=socks", site: "amazon"); f("find the cheapest one", "claude", site: "amazon"); f("find my order on amazon", "claude")
+        live("go to amazon and search for wireless earbuds", 2, ""); live("go to amazon and search wireless earbuds and click the first one", 2, "click the first one")
+        ok(Safety.isPersonCheck("I'm not a robot") && Safety.isPersonCheck("I am a human") && !Safety.isPersonCheck("Add to Cart"), "person check"); ok(Live.didIt.contains("done"), "done phrase")
         for r in ["Send", "tweetButton", "Place order", "Reply", "Move to Trash", "Delete"] { ok(Safety.isRisky(r), "\(r) must need approval") }
         ok(Safety.looksLikeCard("4111 1111 1111 1111") && !Safety.looksLikeCard("call 4045551234"), "card check")
         ok(Fixer.refusal("Safety.swift", "a", "b") != nil && Fixer.refusal("Tools.swift", "try await confirm(", "") != nil && Fixer.refusal("Fast.swift", "a", "b") == nil && Fixer.refusal("../x.swift", "a", "b") != nil, "fix limits")

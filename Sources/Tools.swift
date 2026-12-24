@@ -22,13 +22,15 @@ final class Tools {
         }
     }
 
-    func run(_ name: String, _ a: [String: Any]) async throws -> Any {
+    /// `reads`: the caller wants to see what a page looks like after opening it.
+    func run(_ name: String, _ a: [String: Any], reads: Bool = false) async throws -> Any {
         let s = { (k: String) in (a[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         let n = { (k: String) in (a[k] as? NSNumber)?.intValue }
         if name != "ask_user" && name != "fail" { Log.action("\(name) " + ["site", "action", "target", "query", "name", "person", "to", "url", "ref", "label", "level", "delta", "minutes"].compactMap { k in a[k].map { "\(k)=\($0)" } }.joined(separator: " ")) }
         switch name {
         case "site": return try await site(s("site"), s("action").lowercased(), only(a, ["query", "text", "url", "index", "to", "subject", "target", "server"]))
-        case "chrome": return try await chrome(s("action"), s("target"))
+        case "chrome": return try await chrome(s("action"), s("target"), reads)
+        case "hand_over": return try await handOver(s("what"))
         case "page_read": return try await ext("page.read", ["full": a["full"] as? Bool ?? false])
         case "page_act": return try await ext("page.act", only(a, ["action", "ref", "text", "enter"]))
         case "open_app":
@@ -70,6 +72,7 @@ final class Tools {
             guard let x = n("x"), let y = n("y") else { throw Failure("x and y are needed.") }
             guard AX.trusted(prompt: true) else { throw AX.needAccess }
             let p = ax.point(x, y), real = AX.label(at: p)
+            if Safety.isPersonCheck(real) || Safety.isPersonCheck(s("label")) { return try await handOver("Tick the box") }
             // Unlabelled targets can't be checked, so they always need a yes.
             if real.isEmpty || Safety.isRisky(real) || Safety.isRisky(s("label")) {
                 if let no = try await confirm("Click", to: s("label") + (real.isEmpty || real == s("label") ? "" : " (\(real))"), text: "") { return no }
@@ -106,6 +109,7 @@ final class Tools {
             approved = true
             if r["confirm"] != nil { throw Failure("It changed after you approved it, so nothing was sent.") }
         }
+        if let h = r["human"] as? String { return try await person(h, tab: r["tab"]) }
         #if TESTCLI
         if let t = r["trusted"] { print("TRUSTED", t); r["trusted"] = nil }
         #endif
@@ -120,11 +124,45 @@ final class Tools {
         return r["text"] as? String ?? "Done."
     }
 
-    private func chrome(_ action: String, _ target: String) async throws -> Any {
+    /// The site wants a real person. The user does that one step, and the task carries on by itself.
+    private func person(_ what: String, tab: Any?) async throws -> Any {
+        Mac.chromeFront()
+        var last: [String: Any] = [:]
+        let ok = await ui.handOver(what) { [pages] in
+            var a: [String: Any] = [:]; if let tab { a["tab"] = tab }
+            guard let r = try? await pages.call("page.view", a), r["human"] == nil, r["text"] != nil else { return false }
+            last = r; return true
+        }
+        try Task.checkCancellation()
+        guard ok else { return "The user didn't do it. Stop here." }
+        if last.isEmpty { last = (try? await pages.call("page.view", [:])) ?? [:] }
+        return "The user got past the site's check. Carry on with the task. The page now:\n" + (last["text"] as? String ?? "unknown, use page_read")
+    }
+    private func handOver(_ what: String) async throws -> Any {
+        let short = what.isEmpty ? "Your turn" : String(what.prefix(28))
+        guard await pages.ready(), let r = try? await pages.call("page.view", [:]) else {
+            return await ui.handOver(short) { false } ? "The user did it. Carry on." : "The user didn't do it. Stop here."
+        }
+        if let h = r["human"] as? String { return try await person(h, tab: r["tab"]) }
+        Mac.chromeFront()
+        let before = (try? await pages.call("page.sign", [:]))?["text"] as? String
+        let ok = await ui.handOver(short) { [pages] in ((try? await pages.call("page.sign", [:]))?["text"] as? String).map { $0 != before } ?? false }
+        try Task.checkCancellation()
+        guard ok else { return "The user didn't do it. Stop here." }
+        let v = try await pages.call("page.view", [:])
+        if let h = v["human"] as? String { return try await person(h, tab: v["tab"]) }
+        return "The user did it. Carry on. The page now:\n" + (v["text"] as? String ?? "")
+    }
+
+    private func chrome(_ action: String, _ target: String, _ reads: Bool) async throws -> Any {
         if action == "open" {
             guard let u = Mac.webURL(target), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { throw Failure("That isn't a web address.") }
             let home = Mac.sites[target.lowercased()] != nil, stay = Mac.staysInTab(u)
-            try await Mac.chromeOpen(u, reuse: home ? .switch : stay ? .here : .none); return "Opened."
+            try await Mac.chromeOpen(u, reuse: home ? .switch : stay ? .here : .none)
+            guard reads, await pages.ready(), let r = try? await pages.arrived(u) else { return "Opened." }
+            try Task.checkCancellation()
+            if let h = r["human"] as? String { return try await person(h, tab: r["tab"]) }
+            return "Opened. The page now:\n" + (r["text"] as? String ?? "")
         }
         return try await Mac.chromeTab(action, ["x": "://x.com", "twitter": "://x.com", "gmail": "mail.google.com"][target.lowercased()] ?? target)
     }
@@ -251,6 +289,7 @@ final class Tools {
         switch action {
         case "click":
             let t = try await off { try ax.target(ref) }
+            if Safety.isPersonCheck(t.label) { return try await handOver("Tick the box") }
             if t.label.isEmpty || Safety.isRisky(t.label) {
                 let (w, body) = try await off { (ax.windowTitle(), ax.pendingText()) }
                 if let no = try await confirm("Click", to: "\(t.label.isEmpty ? "unlabeled button" : t.label) in \(w)", text: body) { return no }
