@@ -1,0 +1,154 @@
+#if TESTCLI
+import AppKit
+
+/// Command line harness. Only compiled into build/alice-test, never into the app.
+@MainActor enum TestCLI {
+    static var done: (() -> Void)?
+    static var autoAnswer: String?
+    static func snap(_ v: NSView, _ p: String) {
+        let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r)
+        try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: p)); print(p, v.window!.frame)
+    }
+    static func selftest() -> Int32 {
+        var bad = 0
+        func ok(_ t: Bool, _ n: String) { if !t { bad += 1; print("FAIL", n) } }
+        func f(_ s: String, _ want: String, site: String? = nil) { let g = Fast.match(s, site: site).map { x in x.tool + " " + x.input.sorted { $0.key < $1.key }.map { "\($0.value)" }.joined(separator: " ") } ?? "claude"; ok(g == want, "'\(s)' gave '\(g)', expected '\(want)'") }
+        f("open youtube", "chrome open youtube"); f("pause the music", "site pause media"); f("play the music", "site resume media"); f("next song", "site next media"); f("skip the ad", "site skip youtube")
+        f("play my likes", "site likes soundcloud"); f("play drake on soundcloud", "site play drake soundcloud"); f("search lofi", "site search lofi youtube", site: "youtube"); f("play the first one", "site first youtube", site: "youtube")
+        f("volume 40", "volume 40"); f("mute", "volume true"); f("ten minute timer", "timer 10.0"); f("close this tab", "chrome close"); f("text mom I'm late", "claude"); f("delete this email", "claude"); f("open gmail and read the latest", "claude")
+        func live(_ s: String, _ want: Int, _ rest: String) {
+            var l = Live(site: nil), t: [String] = [], n = 0
+            for w in s.components(separatedBy: " ") { t.append(w); n += l.feed(t.joined(separator: " ")).count }
+            n += l.feed(s, final: true).count
+            ok(n == want && l.rest == rest, "live '\(s)' ran \(n), left '\(l.rest)'")
+        }
+        live("open youtube and search hotline bling", 2, ""); live("text mom I'll open YouTube and play music later", 0, "text mom I'll open YouTube and play music later")
+        live("open up YouTube and search Hey Jude it's right there it's the first song", 3, ""); live("open youtube and search drake it's the second one", 3, "")
+        f("it's the first song", "site first youtube", site: "youtube"); f("click the third one", "site first 3 youtube", site: "youtube"); f("search it's the hard knock life", "site search it's the hard knock life youtube", site: "youtube"); f("play first class", "claude", site: "youtube")
+        f("open up the lite house discord server", "site open lite house discord"); f("click on the lite house discord server please", "site open lite house discord"); f("open discord", "open_app discord"); f("go to my gaming server", "site open gaming discord")
+        ok(Names.server("lite house", in: ["Agents", "Lighthouse", "Lighthouse Staff", "Garden"]) == "Lighthouse" && Names.server("banana", in: ["Agents", "Lighthouse"]) == "banana", "server names by sound")
+        ok(Live.dangling("I want to message in the chat and say"), "waits after say")
+        live("open the lighthouse server and say hey everyone and tell Sam to open youtube", 2, ""); f("say Yo what's up", "site send discord Yo what's up", site: "discord"); f("say hello", "claude"); f("message the chat saying I'm on my way", "site send discord I'm on my way", site: "discord"); f("say something", "claude", site: "discord")
+        live("don't open YouTube", 0, "don't open YouTube"); live("open gmail and tell me what my latest email says", 1, "tell me what my latest email says"); live("make a note to call Bob and text Amy", 1, "")
+        f("what's the weather", "weather now"); f("what's the weather right now", "weather now"); f("what's the weather in miami tomorrow", "weather miami tomorrow"); f("what's the weather like tomorrow in new york", "weather new york tomorrow"); f("how hot is it outside", "weather now"); f("weather this week", "weather week"); f("is it going to rain today", "weather now"); f("what's the forecast for the week", "weather week")
+        f("how much battery do I have", "mac_info battery"); f("what time is it", "mac_info time"); f("what day is it", "mac_info date"); f("what's the time in tokyo", "claude"); f("who won the game last night", "claude"); f("i live in atlanta georgia", "my_city atlanta georgia"); f("what's the weather in my area", "weather now")
+        live("what's the weather and open youtube", 2, "")
+        ok(Brain.answer([["type": "text", "text": "Let me look."], ["type": "server_tool_use", "id": "a"], ["type": "web_search_tool_result", "tool_use_id": "a"], ["type": "text", "text": "They won "], ["type": "text", "text": "24 to 10.", "citations": [["url": "https://www.espn.com/x"]]]]) == "They won 24 to 10.\n\nFrom espn.com", "search answer")
+        ok(Brain.answer([["type": "text", "text": "Ok."]]) == nil && Brain.answer([["type": "text", "text": "Okay so it's Friday."]]) != nil && Brain.unfinishedSearch([["type": "server_tool_use", "id": "a"]]), "answer text")
+        f("turn off the music", "site pause media"); ok(Live.offs.contains("turn off") && !Live.goodbyes.contains("turn off") && !Live.offs.contains("turn off the music"), "turn off phrases")
+        ok(abs(Spend.cost("claude-opus-5-6", ["input_tokens": 1000, "output_tokens": 500, "cache_read_input_tokens": 10000, "server_tool_use": ["web_search_requests": 1]]) - 0.026) < 1e-9, "cost")
+        ok(Live.settings.contains(Live.key("Open your settings.")), "settings phrase"); f("open settings", "open_app settings")
+        func woken(_ s: String) -> String? { Listener.wake.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)).flatMap { Range($0.range, in: s) }.map { String(s[$0.upperBound...]) } }
+        ok(woken("Hey Alice, open YouTube") == "open YouTube" && woken("make a list") == nil && woken("hey travis open") == nil, "wake word"); live("hey alice turn off", 0, "turn off"); ok(Live.settings.contains("open alice settings") && Live.offs.contains("turn off alice"), "alice phrases")
+        for r in ["Send", "tweetButton", "Place order", "Reply", "Move to Trash", "Delete"] { ok(Safety.isRisky(r), "\(r) must need approval") }
+        ok(Safety.looksLikeCard("4111 1111 1111 1111") && !Safety.looksLikeCard("call 4045551234"), "card check")
+        ok(Fixer.refusal("Safety.swift", "a", "b") != nil && Fixer.refusal("Tools.swift", "try await confirm(", "") != nil && Fixer.refusal("Fast.swift", "a", "b") == nil && Fixer.refusal("../x.swift", "a", "b") != nil, "fix limits")
+        ok(Live.isReport("that's a bug") && Live.isReport("report a bug it opened two tabs") && !Live.isReport("report the news") && Live.isFix("fix the bug", recent: false) && !Live.isFix("fix it", recent: false) && Live.isFix("fix it", recent: true), "bug phrases")
+        print(bad == 0 ? "selftest ok" : "\(bad) failed")
+        return bad == 0 ? 0 : 1
+    }
+    static func run(_ c: Controller) {
+        let a = Array(CommandLine.arguments.dropFirst()), env = ProcessInfo.processInfo.environment
+        autoAnswer = env["ANSWER"]
+        if let u = env["API"] { Brain.baseURL = URL(string: u)!; Brain.testKey = "test" }
+        if let d = env["CHATDB"] { Messages.dbPath = d }
+        switch a.first {
+        case "fast":
+            for l in a.dropFirst() { print(l, "=>", Fast.match(l).map { "\($0.tool) \($0.input.sorted { $0.key < $1.key })" } ?? "claude") }
+            exit(0)
+        case "decode":
+            for t in ["hi", "Emoji 👋 test", String(repeating: "long ", count: 80)] { let d = NSArchiver.archivedData(withRootObject: NSAttributedString(string: t)); print(Messages.decode(d) == t) }
+            exit(0)
+        case "live":    // each argument is one sentence, fed word by word; "|" is a short breath
+            var site: String?
+            for l in a.dropFirst() {
+                var live = Live(site: site), t: [String] = []
+                print("\"\(l)\"")
+                func out(_ c: [Fast.Call], _ when: String) { for x in c { print("   \(when): \(x.tool) \(x.input.sorted { $0.key < $1.key }.map { "\($0.value)" }.joined(separator: " "))") } }
+                for w in l.components(separatedBy: " ") {
+                    if w == "|" { out(live.feed(t.joined(separator: " "), stable: true), "breath after '\(t.last ?? "")'"); continue }
+                    t.append(w); out(live.feed(t.joined(separator: " ")), "at '\(w)'")
+                }
+                let full = t.joined(separator: " ")
+                if Live.dangling(full) { print("   waits longer") }
+                out(live.feed(full, final: true), "end")
+                if !live.rest.isEmpty { print("   claude: \(live.rest)") }
+                site = live.site
+            }
+            exit(0)
+        case "playing": print("chrome playing:", Mac.chromeIsPlaying(), "anything playing:", Mac.chromeIsPlaying(""), "accessibility:", AX.trusted(prompt: false)); exit(0)
+        case "fix":
+            c.setup(); Bugs.save("opened two tabs", sentence: "play drake")
+            Task {
+                let x = Fixer(), r = await x.work(c.brain)
+                print("RESULT", r ?? "ready: \(x.ready!.summary) \(x.ready!.files.keys.sorted())")
+                if x.ready != nil { try! x.install(); print("open reports left:", Bugs.open().count) }
+                exit(0)
+            }
+        case "selftest": exit(selftest())
+        case "card": print(a.dropFirst().map { Safety.looksLikeCard($0) }); exit(0)
+        case "risky": print(a.dropFirst().map { "\($0)=\(Safety.isRisky($0))" }); exit(0)
+        case "say":     // run whole instructions, one after another
+            c.setup()
+            var rest = Array(a.dropFirst())
+            func next() { if rest.isEmpty { exit(0) }; let t = rest.removeFirst(); let s = Date(); done = { print("DONE", t, String(format: "%.2fs", Date().timeIntervalSince(s))); DispatchQueue.main.async { next() } }; c.heard(t) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(env["DELAY"] ?? "") ?? 0.3)) { next() }
+        case "talk":    // a whole conversation, spoken word by word at a natural pace
+            c.setup(); c.woke()
+            Task {
+                for (n, l) in a.dropFirst().enumerated() {
+                    if l == "^J" { print("PRESS Control+J"); c.summon(); try? await Task.sleep(nanoseconds: 400_000_000); print("  -> state", c.state, "micOff", c.micOff); continue }
+                    print("SAY \"\(l)\"")
+                    var t: [String] = []
+                    for w in l.components(separatedBy: " ") {
+                        if w == "|" { c.spoken(n, t.joined(separator: " "), stable: true); try? await Task.sleep(nanoseconds: 300_000_000); continue }
+                        t.append(w); c.spoken(n, t.joined(separator: " "), stable: false); try? await Task.sleep(nanoseconds: 60_000_000)
+                    }
+                    c.spokenEnd(n, t.joined(separator: " "))
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    print("  -> state", c.state, "micOff", c.micOff)
+                }
+                exit(0)
+            }
+        case "override":    // a new instruction replaces a running one, then stop ends a running one
+            c.setup()
+            func at(_ t: Double, _ f: @escaping @MainActor () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t) { MainActor.assumeIsolated { f() } } }
+            done = { print("DONE state", c.state) }
+            at(0.3) { c.heard("slow first task") }
+            at(1.0) { print("override"); c.heard("impossible thing") }
+            at(2.0) { c.heard("slow second task") }
+            at(2.6) { c.stop(); print("stopped, state", c.state) }
+            at(3.2) { c.heard("please act") }
+            at(4.2) { exit(0) }
+        case "tool":    // name json
+            c.setup()
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64((Double(env["DELAY"] ?? "") ?? 0.3) * 1e9))
+                var i = 1
+                while i + 1 < a.count {
+                    let s = Date()
+                    do { let j = try JSONSerialization.jsonObject(with: Data(a[i + 1].utf8)) as! [String: Any]; print("RESULT", try await c.tools.run(a[i], j)) } catch { print("ERROR", error.localizedDescription) }
+                    print(String(format: "  %.2fs", Date().timeIntervalSince(s))); i += 2
+                }
+                exit(0)
+            }
+        case "clicks":  // presses the mic switch many times and checks every press counts exactly once
+            c.setup(); c.dash.build(); c.dash.refresh()
+            var wrong = 0
+            for i in 0..<200 { let was = c.micOff; c.dash.pressMic(); if i % 3 == 0 { c.dash.refresh() }; if c.micOff == was { wrong += 1 } }
+            print("200 presses, wrong:", wrong); exit(wrong == 0 ? 0 : 1)
+        case "dash":
+            NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
+            Answers.home = nil; c.setup(); let v = c.dash.build(); c.dash.refresh(); snap(v, a[1]); exit(0)
+        case "ui":      // draws each look for screenshots
+            NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
+            c.pill.view.window?.appearance = NSApp.appearance; c.bubble.paint(NSApp.appearance)
+            c.pill.show(.listening); c.bubble.show("Send to Sam (+1 555 0100)\n\nRunning ten minutes late, see you soon.", ok: "Send")
+            let looks: [Pill.Look] = [.listening, .working, .paused, .typing]
+            for (i, l) in looks.enumerated() { c.pill.show(l); snap(c.pill.view, "\(a[1])/pill\(i).png") }
+            snap(c.bubble.view!, "\(a[1])/bubble.png"); exit(0)
+        default: print("usage"); exit(1)
+        }
+    }
+}
+#endif

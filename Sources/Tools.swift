@@ -1,0 +1,305 @@
+import AppKit
+
+/// Runs tool calls from Claude or the fast matcher. Every send, post, delete or payment passes through confirm().
+@MainActor
+final class Tools {
+    unowned let ui: Controller
+    let pages = Pages(), ax = AX()
+    private var timers: [DispatchSourceTimer] = []
+    init(_ c: Controller) { ui = c }
+
+    private func off<T>(_ f: @escaping () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { k in DispatchQueue.global(qos: .userInitiated).async { k.resume(with: Result { try f() }) } }
+    }
+
+    /// Shows the exact text and recipient. Returns nil when approved, otherwise what to tell Claude.
+    private func confirm(_ verb: String, to: String, text: String) async throws -> String? {
+        let head = verb.lowercased() == "send" ? "Send to \(to)" : "\(verb): \(to)"
+        switch await ui.confirm(text.isEmpty ? head : "\(head)\n\n\(text)", ok: verb.count > 12 ? "Send" : verb) {
+        case .approved: Log.action("approved: \(verb) to \(to)"); return nil
+        case .cancelled: Log.action("cancelled: \(verb) to \(to)"); return "The user cancelled. Nothing was sent. Stop here."
+        case .edit(let s): return "Not sent. The user said: \(s)"
+        }
+    }
+
+    func run(_ name: String, _ a: [String: Any]) async throws -> Any {
+        let s = { (k: String) in (a[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        let n = { (k: String) in (a[k] as? NSNumber)?.intValue }
+        if name != "ask_user" && name != "fail" { Log.action("\(name) " + ["site", "action", "target", "query", "name", "person", "to", "url", "ref", "label", "level", "delta", "minutes"].compactMap { k in a[k].map { "\(k)=\($0)" } }.joined(separator: " ")) }
+        switch name {
+        case "site": return try await site(s("site"), s("action").lowercased(), only(a, ["query", "text", "url", "index", "to", "subject", "target", "server"]))
+        case "chrome": return try await chrome(s("action"), s("target"))
+        case "page_read": return try await ext("page.read", ["full": a["full"] as? Bool ?? false])
+        case "page_act": return try await ext("page.act", only(a, ["action", "ref", "text", "enter"]))
+        case "open_app":
+            guard let u = Mac.findApp(s("name")) else { throw Failure("No app named \(s("name")).") }
+            try await Mac.open(u); return "Opened."
+        case "quit_app":
+            if s("name").lowercased() == "alice" { ui.turnOff(keepTask: true); return "The microphone is off." }
+            try Mac.quit(s("name")); return "Quit."
+        case "volume":
+            if let m = a["mute"] as? Bool { try Mac.mute(m) }
+            else if let l = n("level") { try Mac.setVolume(l) }
+            else if let d = n("delta") { try Mac.setVolume((Mac.volume() ?? 50) + d) }
+            return "Done."
+        case "timer":
+            guard let m = (a["minutes"] as? NSNumber)?.doubleValue, m > 0, m <= 1440 else { throw Failure("Timers can be up to 24 hours.") }
+            timer(m * 60, s("label")); return "Timer started."
+        case "mac_info": return try Answers.mac(s("what"))
+        case "my_city":
+            let p = try await Answers.place(s("city")); Answers.home = p
+            return "Got it, you're in \(p.label)."
+        case "weather":
+            if !s("city").isEmpty { return try await Answers.weather(try await Answers.place(s("city")), day: s("day")) }
+            if Answers.home == nil {
+                guard let r = await ui.ask("What city are you in? I'll remember it."), !r.isEmpty else { return "The user didn't answer. Stop here." }
+                let said = r.replacingOccurrences(of: "^(?:i'm in|i live in|i am in|it's|in) ", with: "", options: [.regularExpression, .caseInsensitive]).trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
+                Answers.home = try await Answers.place(said)
+            }
+            return try await Answers.weather(Answers.home!, day: s("day"))
+        case "note": try await Mac.note(s("text")); return "Saved."
+        case "messages": return try await messages(s("action"), s("person"), s("text"))
+        case "app_read":
+            let ax = ax, app = s("app"); return try await off { try ax.read(app.isEmpty ? nil : app) }
+        case "app_act": return try await appAct(s("action"), n("ref"), a["text"] as? String ?? "")
+        case "screenshot":
+            let d = try await ax.screenshot()
+            return [["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d]]]
+        case "click_at":
+            guard let x = n("x"), let y = n("y") else { throw Failure("x and y are needed.") }
+            guard AX.trusted(prompt: true) else { throw AX.needAccess }
+            let p = ax.point(x, y), real = AX.label(at: p)
+            // Unlabelled targets can't be checked, so they always need a yes.
+            if real.isEmpty || Safety.isRisky(real) || Safety.isRisky(s("label")) {
+                if let no = try await confirm("Click", to: s("label") + (real.isEmpty || real == s("label") ? "" : " (\(real))"), text: "") { return no }
+            }
+            AX.mouseClick(p); return "Clicked."
+        case "ask_user":
+            guard let r = await ui.ask(s("question")) else { return "The user didn't answer. Stop here." }
+            return r
+        case "fail": Log.action("failed: \(s("reason"))"); ui.bubble.fail(ui.caught(s("reason"), ui.sentence)); return "Shown."
+        default: throw Failure("Unknown tool \(name).")
+        }
+    }
+
+    // MARK: Chrome
+
+    /// Claude's input is cut down to known fields, so it can never supply its own approval.
+    private func only(_ a: [String: Any], _ keys: Set<String>) -> [String: Any] { a.filter { keys.contains($0.key) } }
+
+    /// Runs a step inside a page and handles its requests for confirmation or a real key press.
+    private func ext(_ cmd: String, _ args: [String: Any]) async throws -> Any {
+        guard await pages.ready() else { throw Pages.off }
+        var r = try await pages.call(cmd, args)
+        var approved = false
+        if let c = r["confirm"] as? [String: Any], let then = c["then"] as? [String: Any], let next = then["cmd"] as? String {
+            let to = c["to"] as? String ?? "", text = c["text"] as? String ?? ""
+            if let no = try await confirm(c["verb"] as? String ?? "Send", to: to, text: text) {
+                // An unsent message shouldn't stay in the box
+                if next == "discord.send" { _ = try? await pages.call("discord.clear", then["args"] as? [String: Any] ?? [:]) }
+                return no
+            }
+            var na = then["args"] as? [String: Any] ?? [:]
+            na["approved"] = ["to": to, "text": text]
+            r = try await pages.call(next, na)
+            approved = true
+            if r["confirm"] != nil { throw Failure("It changed after you approved it, so nothing was sent.") }
+        }
+        #if TESTCLI
+        if let t = r["trusted"] { print("TRUSTED", t); r["trusted"] = nil }
+        #endif
+        if let t = r["trusted"] as? [String: Any] {
+            guard AX.trusted(prompt: true) else { throw AX.needAccess }
+            Mac.chromeFront(); try await Task.sleep(nanoseconds: 150_000_000)
+            if let k = t["key"] as? String, k == "f" || (approved && k == "return") { try AX.key(k) }
+            else if let x = t["x"] as? Double, let y = t["y"] as? Double { AX.mouseClick(CGPoint(x: x, y: y)) }
+        }
+        if r["front"] as? Bool == true { Mac.chromeFront() }
+        if let l = r["servers"] as? [String], !l.isEmpty { Names.servers = l }
+        return r["text"] as? String ?? "Done."
+    }
+
+    private func chrome(_ action: String, _ target: String) async throws -> Any {
+        if action == "open" {
+            guard let u = Mac.webURL(target), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { throw Failure("That isn't a web address.") }
+            let home = Mac.sites[target.lowercased()] != nil, stay = Mac.staysInTab(u)
+            try await Mac.chromeOpen(u, reuse: home ? .switch : stay ? .here : .none); return "Opened."
+        }
+        return try await Mac.chromeTab(action, ["x": "://x.com", "twitter": "://x.com", "gmail": "mail.google.com"][target.lowercased()] ?? target)
+    }
+
+    private func page(_ u: URL) async -> String? {
+        var r = URLRequest(url: u, timeoutInterval: 6)
+        r.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+        r.setValue("en-US", forHTTPHeaderField: "Accept-Language")
+        do { return String(decoding: try await URLSession.shared.data(for: r).0, as: UTF8.self) } catch { Log.action("lookup failed: \(error.localizedDescription)"); return nil }
+    }
+
+    private func site(_ site: String, _ action: String, _ a: [String: Any]) async throws -> Any {
+        if NSRunningApplication.runningApplications(withBundleIdentifier: Pages.app).isEmpty {
+            try await Mac.chromeOpen(URL(string: Mac.sites[site] ?? "https://www.google.com")!)
+            try await Task.sleep(nanoseconds: 1_200_000_000)
+        }
+        var a = a
+        if site == "discord", let said = a["server"] as? String { a["server"] = Names.server(said) }
+        let inside = await pages.ready()
+        if inside, site == "discord" { return try await ext("site.discord.\(action)", a) }
+        if site == "discord", let r = try await discordByKeyboard(action, a) { return r }
+        if ["media", "youtube", "soundcloud"].contains(site), ["pause", "resume", "next", "previous"].contains(action) { return try Mac.mediaKey(action) }
+        if site == "youtube", action == "fullscreen" {
+            guard AX.trusted(prompt: true) else { throw AX.needAccess }
+            try await Mac.chromeOpen(URL(string: "https://www.youtube.com/")!, reuse: .switch)
+            try await Task.sleep(nanoseconds: 250_000_000)
+            try AX.key("f"); return "Done."
+        }
+        let q = (a["query"] as? String ?? "").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        let url: String? = ["soundcloud.search": "https://soundcloud.com/search/sounds?q=\(q)", "soundcloud.play": "https://soundcloud.com/search/sounds?q=\(q)", "soundcloud.likes": "https://soundcloud.com/you/likes",
+                            "youtube.search": "https://www.youtube.com/results?search_query=\(q)", "youtube.play": "https://www.youtube.com/results?search_query=\(q)", "x.notifications": "https://x.com/notifications",
+                            "gmail.unread": "https://mail.google.com/mail/u/0/#search/is%3Aunread+in%3Ainbox", "gmail.latest": "https://mail.google.com/mail/u/0/#inbox", "gmail.search": "https://mail.google.com/mail/u/0/#search/\(q)"]["\(site).\(action)"]
+        if site == "youtube", action == "search" { try await Mac.chromeOpen(URL(string: "https://www.youtube.com/results?search_query=\(q)")!, reuse: .any); return "Opened." }
+        if inside, !(site == "youtube" && action == "play") { return try await ext("site.\(site).\(action)", a) }
+        // YouTube plays a result by opening its page directly
+        if site == "youtube", action == "play" && !q.isEmpty || action == "first" {
+            var from = URL(string: "https://www.youtube.com/results?search_query=\(q)")
+            if action == "first" {   // the search that is on screen
+                let now = try await Mac.osa("tell application \"Google Chrome\" to get URL of active tab of front window", timeout: 5)
+                guard now.hasPrefix("https://www.youtube.com/results") else { throw Failure("Search for something on YouTube first, then pick a result.") }
+                from = URL(string: now)
+            }
+            let n = max(1, (a["index"] as? NSNumber)?.intValue ?? 1)
+            if let from, let h = await page(from) {
+                let re = try! NSRegularExpression(pattern: "\"videoRenderer\":\\{\"videoId\":\"([\\w-]{11})")
+                let ids = re.matches(in: h, range: NSRange(h.startIndex..., in: h)).compactMap { Range($0.range(at: 1), in: h).map { String(h[$0]) } }
+                if ids.count >= n, let v = URL(string: "https://www.youtube.com/watch?v=" + ids[n - 1]) {
+                    try Task.checkCancellation(); try await Mac.chromeOpen(v, reuse: .any); return "Playing result \(n)."
+                }
+            }
+            if action == "first" { throw Failure("I couldn't read the YouTube results.") }
+        }
+        if let url, let u = URL(string: url), ["search", "notifications", "unread", "latest"].contains(action) { try await Mac.chromeOpen(u, reuse: .any); return "Opened on screen. Its content can't be read here. Use app_read with the app Google Chrome." }
+        if let url, let u = URL(string: url) { try await Mac.chromeOpen(u, reuse: .any); throw Pages.off }
+        throw Pages.off
+    }
+
+    // MARK: Discord in Chrome by keyboard
+
+    private func chromeTitle() async throws -> String { try await Mac.osa("tell application \"Google Chrome\" to get title of active tab of front window", timeout: 5) }
+
+    /// Waits for a text field whose label starts with the given words. Nothing is typed anywhere else.
+    private func field(_ label: String, _ secs: Double) async throws -> AX.Target? {
+        let ax = ax, end = Date().addingTimeInterval(secs)
+        repeat {
+            let (t, front) = try await off { (try ax.target(nil), ax.isFront) }
+            if front, t.label.lowercased().hasPrefix(label) { return t }
+            try await Task.sleep(nanoseconds: 120_000_000)
+        } while Date() < end
+        return nil
+    }
+
+    private func discordByKeyboard(_ action: String, _ a: [String: Any]) async throws -> Any? {
+        guard ["open", "send"].contains(action) else { return nil }
+        guard AX.trusted(prompt: true) else { throw AX.needAccess }
+        let ax = ax, s = { (k: String) in (a[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        try await Mac.chromeOpen(URL(string: "https://discord.com/channels/@me")!, reuse: .switch)
+        for _ in 0..<60 { if try await chromeTitle().contains("Discord") { break }; try await Task.sleep(nanoseconds: 200_000_000) }
+        try await off { try ax.use("Google Chrome"); ax.front() }
+
+        if action == "open" {
+            func jump(_ q: String, _ name: String) async throws {
+                let was = try await chromeTitle()
+                if try await field("quick switcher", 0) == nil { try AX.key("cmd+k") }
+                guard try await field("quick switcher", 2.5) != nil else { throw Failure("I couldn't open Discord's search in Chrome.") }
+                try AX.key("cmd+a"); AX.keys(q)
+                try await Task.sleep(nanoseconds: 700_000_000)
+                // Still in the search box, so Return can only open a result
+                guard try await field("quick switcher", 0.3) != nil else { throw Failure("Discord's search closed by itself.") }
+                try AX.key("return")
+                for _ in 0..<15 {
+                    try await Task.sleep(nanoseconds: 200_000_000)
+                    let t = try await chromeTitle()
+                    if t.lowercased().contains(name.lowercased()) || (t != was && Names.plain(t).count > 0 && Names.alike(t.components(separatedBy: "|").last ?? "", name) > 0.6) { return }
+                }
+                if try await field("quick switcher", 0) != nil { try AX.key("escape") }
+                throw Failure("I couldn't find \(name) in Discord.")
+            }
+            if !s("server").isEmpty { try await jump("*" + s("server"), s("server")) }
+            if !s("target").isEmpty { let t = s("target").replacingOccurrences(of: "#", with: "").replacingOccurrences(of: "@", with: ""); try await jump((s("server").isEmpty ? "" : "#") + t, t) }
+            return "Opened: \(try await chromeTitle())"
+        }
+
+        let text = s("text")
+        guard !text.isEmpty else { throw Failure("There's no text to send.") }
+        if Safety.looksLikeCard(text) { throw Failure("I never type card numbers. Please enter it yourself.") }
+        let title = try await chromeTitle()
+        guard title.contains("Discord"), let box = try await field("message ", 2) else { throw Failure("Open a channel or DM first, so its message box is ready.") }
+        try AX.key("cmd+a"); AX.keys(text)
+        try await Task.sleep(nanoseconds: 350_000_000)
+        let typed = try await off { ax.pendingText() }
+        guard typed.contains(text.replacingOccurrences(of: "\n", with: " ").prefix(40)) else { throw Failure("I couldn't confirm the text went into the message box, so nothing was sent.") }
+        if let no = try await confirm("Send", to: "\(box.label.dropFirst(8)) on Discord (\(title.components(separatedBy: "|").last?.trimmingCharacters(in: .whitespaces) ?? ""))", text: typed) { return no }
+        try await off { ax.front() }
+        guard try await chromeTitle().hasSuffix(title.components(separatedBy: "|").last ?? title), let now = try await field("message ", 1.5), now.label == box.label, try await off({ ax.pendingText() }) == typed else { throw Failure("It changed after you approved it, so nothing was sent.") }
+        try AX.key("return")
+        return "Sent."
+    }
+
+    // MARK: native apps
+
+    private func appAct(_ action: String, _ ref: Int?, _ text: String) async throws -> Any {
+        let ax = ax
+        switch action {
+        case "click":
+            let t = try await off { try ax.target(ref) }
+            if t.label.isEmpty || Safety.isRisky(t.label) {
+                let (w, body) = try await off { (ax.windowTitle(), ax.pendingText()) }
+                if let no = try await confirm("Click", to: "\(t.label.isEmpty ? "unlabeled button" : t.label) in \(w)", text: body) { return no }
+                if try await off({ ax.pendingText() }) != body { throw Failure("It changed after you approved it, so nothing was clicked.") }
+            }
+            try await off { try ax.click(t) }
+        case "type":
+            try await off { try ax.type(text, into: ax.target(ref)) }
+        case "key":
+            let k = text.lowercased()
+            if k == "return" || k == "enter" {
+                let t = try await off { try ax.target(nil) }
+                if !AX.isSearch(t) {
+                    let (w, body) = try await off { (ax.windowTitle(), ax.pendingText()) }
+                    if let no = try await confirm("Send", to: w, text: body) { return no }
+                    if try await off({ ax.pendingText() }) != body { throw Failure("The text changed after you approved it, so nothing was sent.") }
+                }
+            }
+            try await off { ax.front(); try AX.key(k) }
+        default: throw Failure("Unknown action.")
+        }
+        return "Done."
+    }
+
+    private func messages(_ action: String, _ who: String, _ text: String) async throws -> Any {
+        switch action {
+        case "read": return try await Messages.read(who.isEmpty ? nil : who)
+        case "open":
+            let p = try await Messages.resolve(who).person
+            guard let h = p.handle.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed), let u = URL(string: "imessage://\(h)") else { throw Failure("Can't open that.") }
+            NSWorkspace.shared.open(u); return "Opened."
+        case "send":
+            guard !text.isEmpty else { throw Failure("There's no text to send.") }
+            let r = try await Messages.resolve(who)
+            let to = r.person.name == r.person.handle ? r.person.name : "\(r.person.name) (\(r.person.handle))"
+            if let no = try await confirm("Send", to: to, text: text) { return no }
+            try await Messages.send(r.person, chat: r.chat, text)
+            return "Sent."
+        default: throw Failure("Unknown action.")
+        }
+    }
+
+    private func timer(_ secs: Double, _ label: String) {
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        t.schedule(deadline: .now() + secs, leeway: .milliseconds(200))
+        t.setEventHandler { [weak self] in MainActor.assumeIsolated {
+            for i in 0..<3 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 1.2) { NSSound(named: "Glass")?.play() } }
+            self?.ui.bubble.show(label.isEmpty ? "Time's up." : "\(label): time's up.", autoHide: 15)
+            self?.timers.removeAll { $0 === t }
+        } }
+        timers.append(t); t.resume()
+    }
+}

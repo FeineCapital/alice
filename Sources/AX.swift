@@ -1,0 +1,204 @@
+import AppKit
+import ApplicationServices
+import Carbon.HIToolbox
+import ScreenCaptureKit
+
+/// Reads and drives native apps through Accessibility. Used off the main thread.
+final class AX {
+    struct Target { let el: AXUIElement?; let label: String; let role: String }
+    private var refs: [AXUIElement] = []
+    private var labels: [String] = []
+    private(set) var app: NSRunningApplication?
+    private(set) var shotScale: CGFloat = 1, shotOrigin = CGPoint.zero
+    static let needAccess = Failure("I need Accessibility access. Turn on Alice in System Settings, Privacy & Security, Accessibility.")
+
+    /// The macOS pop-up appears once per installed signature, never again after that. Later failures only show in the bubble.
+    static func trusted(prompt: Bool) -> Bool {
+        if AXIsProcessTrusted() { return true }
+        if prompt, firstAsk("accessibility") { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
+        return false
+    }
+    private static let askLock = NSLock()
+    private static func firstAsk(_ what: String) -> Bool {
+        #if TESTCLI
+        return false
+        #else
+        askLock.lock(); defer { askLock.unlock() }
+        let key = "asked2." + what
+        if UserDefaults.standard.bool(forKey: key) { return false }
+        UserDefaults.standard.set(true, forKey: key)
+        return true
+        #endif
+    }
+    private static func requireTrust() throws { if !trusted(prompt: false) { _ = trusted(prompt: true); throw needAccess } }
+
+    private static func get(_ e: AXUIElement, _ a: String) -> AnyObject? {
+        var v: AnyObject?
+        return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil
+    }
+    private static func str(_ e: AXUIElement, _ a: String) -> String { (get(e, a) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+    static func frame(_ e: AXUIElement) -> CGRect? {
+        guard let p = get(e, kAXPositionAttribute), let s = get(e, kAXSizeAttribute) else { return nil }
+        var pt = CGPoint.zero, sz = CGSize.zero
+        AXValueGetValue(p as! AXValue, .cgPoint, &pt); AXValueGetValue(s as! AXValue, .cgSize, &sz)
+        return CGRect(origin: pt, size: sz)
+    }
+    private static func label(_ e: AXUIElement) -> String {
+        for a in [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute, kAXHelpAttribute, kAXIdentifierAttribute] { let s = str(e, a); if !s.isEmpty { return String(s.prefix(100)) } }
+        // Buttons often hold their text in a child
+        for c in (get(e, kAXChildrenAttribute) as? [AXUIElement] ?? []).prefix(4) {
+            for a in [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute] { let s = str(c, a); if !s.isEmpty { return String(s.prefix(100)) } }
+        }
+        return ""
+    }
+
+    func read(_ name: String?) throws -> String {
+        try Self.requireTrust()
+        let me = ProcessInfo.processInfo.processIdentifier
+        if let name {
+            guard let u = Mac.findApp(name), let a = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.path == u.path }) else { throw Failure("\(name) isn't running. Open it first.") }
+            app = a
+        } else { app = NSWorkspace.shared.frontmostApplication }
+        guard let app, app.processIdentifier != me else { throw Failure("No app in front.") }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 1)
+        AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)   // Electron apps such as Discord
+        var win = Self.get(root, kAXFocusedWindowAttribute) ?? Self.get(root, kAXMainWindowAttribute)
+        if win == nil { win = (Self.get(root, kAXWindowsAttribute) as? [AXUIElement])?.first }
+        guard let w = win else { throw Failure("\(app.localizedName ?? "The app") has no open window.") }
+        refs = []; labels = []
+        var out = ["\(app.localizedName ?? "") window: \(Self.str(w as! AXUIElement, kAXTitleAttribute))"]
+        let end = Date().addingTimeInterval(3)
+        let acts: Set<String> = ["AXButton", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXLink", "AXComboBox", "AXSlider", "AXRow", "AXCell", "AXTab", "AXDisclosureTriangle", "AXSearchField", "AXMenuItem"]
+        func walk(_ e: AXUIElement, _ depth: Int) {
+            guard depth < 45, refs.count < 220, out.count < 420, Date() < end else { return }
+            let role = Self.str(e, kAXRoleAttribute), sub = Self.str(e, kAXSubroleAttribute)
+            if acts.contains(role) {
+                let l = Self.label(e)
+                var v = ""
+                if role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox" || role == "AXSearchField" { v = sub == "AXSecureTextField" ? " (password, off limits)" : " = \"\(Self.str(e, kAXValueAttribute).prefix(200))\"" }
+                else if let n = Self.get(e, kAXValueAttribute) as? NSNumber, role != "AXButton" { v = " = \(n)" }
+                refs.append(e); labels.append(l)
+                out.append("[\(refs.count)] \(role.dropFirst(2)) \(l)\(v)")
+                if role != "AXRow" && role != "AXCell" { return }
+            } else if role == "AXStaticText" || role == "AXHeading" {
+                let t = Self.str(e, kAXValueAttribute), s = t.isEmpty ? Self.label(e) : t
+                if !s.isEmpty { out.append(String(s.prefix(300))) }
+            }
+            let kids = Self.get(e, "AXVisibleChildren") as? [AXUIElement] ?? Self.get(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            for k in kids { walk(k, depth + 1) }
+        }
+        walk(w as! AXUIElement, 0)
+        return out.joined(separator: "\n")
+    }
+
+    func target(_ ref: Int?) throws -> Target {
+        try Self.requireTrust()
+        if let ref {
+            guard ref >= 1, ref <= refs.count else { throw Failure("No control [\(ref)]. Call app_read again.") }
+            return Target(el: refs[ref - 1], label: labels[ref - 1], role: Self.str(refs[ref - 1], kAXRoleAttribute))
+        }
+        guard let app, let e = Self.get(AXUIElementCreateApplication(app.processIdentifier), kAXFocusedUIElementAttribute) else { return Target(el: nil, label: "", role: "") }
+        let el = e as! AXUIElement
+        return Target(el: el, label: Self.label(el), role: Self.str(el, kAXRoleAttribute))
+    }
+
+    /// Text waiting in the focused field, shown before Return is pressed.
+    func pendingText() -> String { (try? target(nil)).flatMap { $0.el }.map { Self.str($0, kAXValueAttribute) } ?? "" }
+    func windowTitle() -> String {
+        guard let app, let w = Self.get(AXUIElementCreateApplication(app.processIdentifier), kAXFocusedWindowAttribute) else { return app?.localizedName ?? "" }
+        let t = Self.str(w as! AXUIElement, kAXTitleAttribute), n = app.localizedName ?? ""
+        return t.isEmpty || t == n ? n : "\(t) (\(n))"
+    }
+    static func isSearch(_ t: Target) -> Bool {
+        ["AXSearchField", "AXComboBox"].contains(t.role) || (t.el.map { str($0, kAXSubroleAttribute) == "AXSearchField" } ?? false)
+            || t.label.range(of: "search|find|quick switcher|address", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    func click(_ t: Target) throws {
+        guard let el = t.el else { throw Failure("Nothing to click.") }
+        if AXUIElementPerformAction(el, kAXPressAction as CFString) == .success { return }
+        guard let f = Self.frame(el), f.width > 0 else { throw Failure("That control can't be clicked.") }
+        front(); Self.mouseClick(CGPoint(x: f.midX, y: f.midY))
+    }
+
+    func type(_ s: String, into t: Target) throws {
+        guard let el = t.el else { throw Failure("No text field is focused.") }
+        if Self.str(el, kAXSubroleAttribute) == "AXSecureTextField" || IsSecureEventInputEnabled() { throw Failure("I never type passwords. Please enter it yourself.") }
+        if Safety.looksLikeCard(s) { throw Failure("I never type card numbers. Please enter it yourself.") }
+        AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        if AXUIElementSetAttributeValue(el, kAXValueAttribute as CFString, s as CFString) == .success, Self.str(el, kAXValueAttribute) == s.trimmingCharacters(in: .whitespacesAndNewlines) { return }
+        front(); usleep(80_000)
+        try Self.key("cmd+a")
+        Self.keys(s)
+    }
+
+    static func keys(_ s: String) {
+        // A line break typed as a key could send a message, so it becomes a space.
+        let flat = Array(s.replacingOccurrences(of: "\n", with: " ").utf16)
+        for i in stride(from: 0, to: flat.count, by: 20) {
+            let part = Array(flat[i..<min(i + 20, flat.count)])
+            for down in [true, false] {
+                let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+                e?.flags = []
+                e?.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part)
+                e?.post(tap: .cgSessionEventTap)
+            }
+            usleep(6000)
+        }
+    }
+
+    /// Points at a running app without reading its window.
+    func use(_ name: String) throws {
+        try Self.requireTrust()
+        guard let u = Mac.findApp(name), let a = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.path == u.path }) else { throw Failure("\(name) isn't running.") }
+        app = a
+        let r = AXUIElementCreateApplication(a.processIdentifier)
+        AXUIElementSetMessagingTimeout(r, 1)
+        AXUIElementSetAttributeValue(r, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)   // makes Chrome describe its pages
+    }
+    var isFront: Bool { app != nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == app?.processIdentifier }
+
+    func front() { app?.activate(options: []); usleep(60_000) }
+
+    static let keys: [String: Int] = ["return": kVK_Return, "enter": kVK_Return, "escape": kVK_Escape, "tab": kVK_Tab, "up": kVK_UpArrow, "down": kVK_DownArrow, "left": kVK_LeftArrow, "right": kVK_RightArrow,
+                                      "pageup": kVK_PageUp, "pagedown": kVK_PageDown, "f": kVK_ANSI_F, "k": kVK_ANSI_K, "n": kVK_ANSI_N, "t": kVK_ANSI_T, "l": kVK_ANSI_L, "a": kVK_ANSI_A]
+    static func key(_ k: String) throws {
+        try requireTrust()
+        let cmd = k.hasPrefix("cmd+"), n = cmd ? String(k.dropFirst(4)) : k
+        guard let code = keys[n], !cmd || n.count == 1 else { throw Failure("Key \(k) isn't allowed.") }
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)
+            e?.flags = cmd ? .maskCommand : []
+            e?.post(tap: .cgSessionEventTap)
+        }
+    }
+
+    static func mouseClick(_ p: CGPoint) {
+        let was = CGEvent(source: nil)?.location
+        for t in [CGEventType.leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cgSessionEventTap); usleep(20_000) }
+        if let was { CGWarpMouseCursorPosition(was) }
+    }
+
+    /// What is under a screen point, so its label can be checked.
+    static func label(at p: CGPoint) -> String {
+        var e: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &e) == .success, let e else { return "" }
+        return label(e)
+    }
+
+    func screenshot() async throws -> String {
+        guard CGPreflightScreenCaptureAccess() else { if Self.firstAsk("screen") { CGRequestScreenCaptureAccess() }; throw Failure("I need Screen Recording access. Turn on Alice in System Settings, Privacy & Security, Screen Recording.") }
+        let c = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let d = c.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? c.displays.first else { throw Failure("No display.") }
+        let mine = c.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        let cfg = SCStreamConfiguration()
+        let s = min(1, 1400 / CGFloat(max(d.width, d.height)))
+        cfg.width = Int(CGFloat(d.width) * s); cfg.height = Int(CGFloat(d.height) * s); cfg.showsCursor = false
+        let img = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: d, excludingApplications: mine, exceptingWindows: []), configuration: cfg)
+        shotScale = s; shotOrigin = d.frame.origin
+        guard let j = NSBitmapImageRep(cgImage: img).representation(using: .jpeg, properties: [.compressionFactor: 0.6]) else { throw Failure("Screenshot failed.") }
+        return j.base64EncodedString()
+    }
+    func point(_ x: Int, _ y: Int) -> CGPoint { CGPoint(x: shotOrigin.x + CGFloat(x) / shotScale, y: shotOrigin.y + CGFloat(y) / shotScale) }
+}

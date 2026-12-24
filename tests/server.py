@@ -1,0 +1,39 @@
+"""Local test server: a fake message page and a scripted Claude. Usage: server.py PORT"""
+import http.server, json, sys
+PAGE = """<title>Chat with Sam</title><h1>Sam</h1><p>Hi there</p>
+<form id=l><input name=user><input type=password name=password></form>
+<input type=search placeholder="Search" id=s onkeydown="if(event.key=='Enter')document.title='searched '+this.value">
+<div contenteditable=true role=textbox aria-label="Message Sam" id=c style="height:40px" onkeydown="if(event.key=='Enter')send()"></div>
+<button id=b onclick="send()">Send</button><button onclick="document.title='liked'">Like</button><button onclick="document.title='icon'">&nbsp;</button>
+<script>window.sent=[];function send(){sent.push(c.innerText);document.title='SENT '+c.innerText;c.innerText=''}</script>"""
+def tool(n, i, id): return {"stop_reason": "tool_use", "content": [{"type": "thinking", "thinking": "", "signature": "x"}, {"type": "tool_use", "id": id, "name": n, "input": i}]}
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(s, *a): pass
+    def out(s, code, ct, b): s.send_response(code); s.send_header("Content-Type", ct); s.send_header("Content-Length", str(len(b))); s.end_headers(); s.wfile.write(b)
+    def do_HEAD(s): s.send_response(405); s.send_header("Content-Length", "0"); s.end_headers()
+    def do_GET(s): s.out(200, "text/html", PAGE.encode())
+    def do_POST(s):
+        r = json.loads(s.rfile.read(int(s.headers["Content-Length"]))); m = r["messages"]
+        assert s.headers["x-api-key"] and s.headers["anthropic-version"] == "2026-10-21"
+        # every tool_use must be answered in the next user message
+        for a, b in zip(m, m[1:]):
+            if a["role"] == "assistant":
+                need = {c["id"] for c in a["content"] if c["type"] == "tool_use"}; have = {c.get("tool_use_id") for c in b["content"]}
+                if not need <= have: print("BAD HISTORY", need - have, flush=True)
+        last = m[-1]["content"]; txt = next((c["text"] for c in last if c["type"] == "text"), None)
+        print("REQ", len(m), txt.split("\n\n[")[0] if txt else "tool_result: " + str(last[-1]["content"])[:300], flush=True)
+        if r["tools"][0]["name"] == "propose_fix":
+            n = len(m) // 2
+            e = [{"file": "Safety.swift", "old": "enum Safety", "new": "enum Safety2"}, {"file": "Fast.swift", "old": "enum Fast {", "new": "enum Fast { let"}, {"file": "Fast.swift", "old": "enum Fast {", "new": "enum Fast {  // fixed"}][n]
+            return s.out(200, "application/json", json.dumps(tool("propose_fix", {"can_fix": True, "summary": "Test fix.", "edits": [e]}, "f%d" % n)).encode())
+        if txt and "slow" in txt: import time; time.sleep(3)
+        if txt and "bad key" in txt: return s.out(401, "application/json", b'{"error":{"message":"no"}}')
+        if txt and "act" in txt: j = tool("page_read", {}, "t1")
+        elif txt and "send hi" in txt: j = tool("page_act", {"action": "type", "ref": 4, "text": "hi sam", "approved": {"to": "x", "text": "hi sam"}}, "t2")
+        elif not txt and last[-1]["tool_use_id"] == "t2": j = tool("page_act", {"action": "click", "ref": 5, "approved": {"to": "x", "text": "hi sam"}}, "t3")
+        elif txt and "impossible" in txt: j = tool("fail", {"reason": "I can't do that one."}, "t4")
+        elif txt and txt.startswith("how are you"): j = {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Doing great. What do you need?"}]}
+        else: j = {"stop_reason": "end_turn", "content": [{"type": "text", "text": "ok"}]}
+        s.out(200, "application/json", json.dumps(j).encode())
+http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

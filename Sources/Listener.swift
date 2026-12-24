@@ -1,0 +1,209 @@
+import AVFoundation
+import Accelerate
+import Speech
+
+/// On device streaming speech. In wake mode a cheap loudness gate runs and the recognizer only starts when there is sound.
+final class Listener {
+    enum Mode { case off, wake, talk, reply, hold }
+    var onWake: (() -> Void)?          // main thread
+    var onLive: ((Int, String, Bool) -> Void)?  // main thread, the sentence so far; true after a short breath
+    var onText: ((Int, String) -> Void)?        // main thread, the finished sentence
+    var onTimeout: (() -> Void)?       // main thread, nothing was said
+    var onError: ((String) -> Void)?   // main thread
+
+    private let q = DispatchQueue(label: "listener", qos: .userInitiated)
+    private let engine = AVAudioEngine()
+    private let rec = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    private var req: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var gen = 0
+    private var mode = Mode.off
+    private var tapped = false, echoOn = false, stableSent = false, uid = 0
+    private var pre: [AVAudioPCMBuffer] = []
+    private var floorLevel: Float = 0.003
+    private var began = Date(), lastChange = Date(), lastLoud = Date()
+    private var committed = "", partial = "", fromWake = false
+    private var obs: NSObjectProtocol?
+    static let wake = try! NSRegularExpression(pattern: "\\b(alice's|alice|alyce|allis|alis|ellis)\\b[\\s,.!?]*", options: .caseInsensitive)
+
+    init() {
+        obs = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            self?.q.async { guard let s = self, s.mode != .off, !s.engine.isRunning else { return }; s.stopEngine(); s.startEngine() }
+        }
+    }
+
+    static func authorize() async -> String? {
+        #if TESTCLI
+        return nil      // tests never open the microphone
+        #endif
+        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
+            guard await AVCaptureDevice.requestAccess(for: .audio) else { return "I need Microphone access. Turn on Alice in System Settings, Privacy & Security, Microphone." }
+        }
+        if SFSpeechRecognizer.authorizationStatus() != .authorized {
+            let s = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
+            guard s == .authorized else { return "I need Speech Recognition access. Turn on Alice in System Settings, Privacy & Security, Speech Recognition." }
+        }
+        return nil
+    }
+
+    func set(_ m: Mode) {
+        #if TESTCLI
+        print("  ear", m); return
+        #endif
+        q.async { [self] in
+            // Already listening: leave the sentence being spoken alone.
+            if m == mode, m == .talk || m == .wake, engine.isRunning { return }
+            endRecognition()
+            mode = m; fromWake = false
+            if m == .off { stopEngine(); return }
+            guard rec?.supportsOnDeviceRecognition == true else {
+                mode = .off; stopEngine()
+                report("On device speech isn't ready. Turn on Dictation (English US) in System Settings, Keyboard, then try again."); return
+            }
+            if m == .wake || m == .off { echo(false) }
+            if !engine.isRunning { startEngine() }
+            if m != .wake { pre = []; uid += 1; beginRecognition() }
+        }
+    }
+
+    /// Echo cancelling keeps the Mac's own sound out of the microphone. Switched only between sentences, since it restarts the mic.
+    private func echo(_ on: Bool) {
+        guard on != echoOn, !on || UserDefaults.standard.bool(forKey: "echo") else { return }
+        stopEngine()
+        do {
+            try engine.inputNode.setVoiceProcessingEnabled(on)
+            if on { engine.inputNode.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min) }
+            echoOn = on
+        } catch { Log.action("echo cancelling unavailable") ; UserDefaults.standard.set(false, forKey: "echo") }
+        startEngine()
+    }
+
+    private func mono(_ b: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
+        guard b.format.channelCount > 1, let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: b.format.sampleRate, channels: 1, interleaved: false),
+              let o = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: b.frameLength), let from = b.floatChannelData, let to = o.floatChannelData else { return b }
+        o.frameLength = b.frameLength
+        memcpy(to[0], from[0], Int(b.frameLength) * MemoryLayout<Float>.size)
+        return o
+    }
+
+    private func report(_ s: String) { DispatchQueue.main.async { self.onError?(s) } }
+
+    private func startEngine() {
+        let input = engine.inputNode
+        let f = input.outputFormat(forBus: 0)
+        guard f.sampleRate > 0, f.channelCount > 0 else { report("No microphone found."); return }
+        if tapped { input.removeTap(onBus: 0) }
+        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(f.sampleRate / 10), format: f) { [weak self] b, _ in
+            self?.q.async { self?.handle(b) }
+        }
+        tapped = true
+        engine.prepare()
+        do { try engine.start() } catch { report("The microphone wouldn't start.") }
+    }
+
+    private func stopEngine() {
+        if tapped { engine.inputNode.removeTap(onBus: 0); tapped = false }
+        engine.stop(); engine.reset(); pre = []
+    }
+
+    private func handle(_ raw: AVAudioPCMBuffer) {
+        guard mode != .off, mode != .hold else { return }
+        let b = mono(raw)
+        guard let ch = b.floatChannelData?[0] else { return }
+        var rms: Float = 0
+        vDSP_rmsqv(ch, 1, &rms, vDSP_Length(b.frameLength))
+        // The floor follows steady background sound such as music, so only something louder opens the gate.
+        floorLevel += (rms - floorLevel) * (rms < floorLevel ? 0.2 : req == nil ? 0.02 : 0.005)
+        let loud = rms > max(floorLevel * 2.2, 0.004)
+        let now = Date()
+        if loud { lastLoud = now }
+        if req != nil { req?.append(b) } else {
+            pre.append(b); if pre.count > 7 { pre.removeFirst() }
+            if loud { uid += 1; beginRecognition() }
+            return
+        }
+        let quiet = now.timeIntervalSince(lastLoud), still = now.timeIntervalSince(lastChange), age = now.timeIntervalSince(began)
+        switch mode {
+        case .wake:
+            if (quiet > 1.2 && still > 1.2) || age > 50 { endRecognition() }
+        case .talk:
+            let t = utterance()
+            if t.isEmpty {
+                if (quiet > 2.5 && age > 2.5) || age > 20 { rested() }
+            } else {
+                let id = uid
+                if still > 0.35, !stableSent { stableSent = true; DispatchQueue.main.async { self.onLive?(id, t, true) } }
+                let limit = Live.dangling(t) ? 3.0 : 1.0
+                if still > limit, quiet > 0.8 || still > limit + 0.8 {
+                    rested()
+                    DispatchQueue.main.async { self.onText?(id, t) }
+                } else if age > 55 { rested(); DispatchQueue.main.async { self.onText?(id, t) } }
+            }
+        case .reply:
+            let t = utterance(), id = uid
+            if !t.isEmpty, still > 1.0, quiet > 0.8 || still > 1.8 {
+                mode = .hold; endRecognition()
+                DispatchQueue.main.async { self.onText?(id, t) }
+            } else if t.isEmpty, age > 60 {
+                mode = .hold; endRecognition()
+                DispatchQueue.main.async { self.onTimeout?() }
+            }
+        case .off, .hold: break
+        }
+    }
+
+    /// Between sentences: the recognizer sleeps until there is sound again.
+    private func rested() { endRecognition(); fromWake = false; echo(true) }
+
+    private func utterance() -> String {
+        var s = (committed + " " + partial).trimmingCharacters(in: .whitespaces)
+        if fromWake, let m = Self.wake.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), let r = Range(m.range, in: s) { s = String(s[r.upperBound...]) }
+        return s.trimmingCharacters(in: CharacterSet(charactersIn: " ,.!?"))
+    }
+
+    private func beginRecognition() {
+        let r = SFSpeechAudioBufferRecognitionRequest()
+        r.shouldReportPartialResults = true
+        r.requiresOnDeviceRecognition = true
+        r.addsPunctuation = false
+        r.contextualStrings = ["Alice", "SoundCloud", "YouTube", "Gmail", "Discord", "iMessage", "Chrome", "tab", "send", "cancel", "my likes"] + Names.servers.prefix(60)
+        req = r; committed = ""; partial = ""; stableSent = false
+        began = Date(); lastChange = began; lastLoud = began
+        gen += 1
+        let g = gen
+        for b in pre { r.append(b) }
+        pre = []
+        task = rec?.recognitionTask(with: r) { [weak self] res, err in
+            guard let s = self else { return }
+            let text = res?.bestTranscription.formattedString
+            let segmentDone = res?.speechRecognitionMetadata != nil || res?.isFinal == true
+            s.q.async { s.result(g, text, segmentDone, err) }
+        }
+    }
+
+    private func result(_ g: Int, _ text: String?, _ done: Bool, _ err: Error?) {
+        guard g == gen, req != nil else { return }
+        let changed = text != nil && text != partial
+        if let text, changed { partial = text; lastChange = Date(); stableSent = false }
+        if done { committed = (committed + " " + partial).trimmingCharacters(in: .whitespaces); partial = "" }
+        if mode == .wake {
+            let s = committed + " " + partial
+            if Self.wake.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil {
+                mode = .talk; fromWake = true; began = Date()
+                DispatchQueue.main.async { self.onWake?() }
+            }
+        }
+        if mode == .talk, changed { let t = utterance(), id = uid; if !t.isEmpty { DispatchQueue.main.async { self.onLive?(id, t, false) } } }
+        if err != nil || (done && text == nil) {   // "no speech" and similar: keep listening with a fresh request
+            let keep = committed, start = began, m = mode
+            endRecognition()
+            if m == .reply || (m == .talk && !keep.isEmpty) { beginRecognition(); committed = keep; began = start }
+        }
+    }
+
+    private func endRecognition() {
+        gen += 1
+        req?.endAudio(); task?.cancel()
+        req = nil; task = nil; partial = ""; committed = ""
+    }
+}
