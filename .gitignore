@@ -5,3 +5,4 @@ build/
 *.env
 *.p12
 *.pem
+dist/

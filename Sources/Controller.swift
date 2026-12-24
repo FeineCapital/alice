@@ -11,6 +11,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var tools = Tools(self)
     private let fixer = Fixer()
     private var notch: Notch?
+    private lazy var welcome = Welcome(self)
     private(set) lazy var dash = Dashboard(self)
     var talking: Bool { session }
     private(set) var state = State.idle
@@ -46,10 +47,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let e = NSAppleEventManager.shared().currentAppleEvent
         let atLogin = e?.eventID == AEEventID(kAEOpenApplication) && e?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         setup()
-        if !atLogin { dash.show() }
+        if firstRun { welcome.show() } else if !atLogin { dash.show() }
     }
     /// Clicking the app again, in Finder, Launchpad or Spotlight.
-    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool { dash.show(); return false }
+    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool { if firstRun { welcome.show() } else { dash.show() }; return false }
+    /// Until the welcome steps are finished.
+    private var firstRun: Bool { defaults.object(forKey: "welcomed") as? Bool == false }
+    func welcomed() {
+        defaults.set(true, forKey: "welcomed"); wakeOK = true; idleEar()
+        bubble.show("I'm ready. Say \u{201C}Alice, what's the weather?\u{201D} and keep talking. Click the notch for settings.", autoHide: 14)
+    }
     @objc private func openDash() { dash.show() }
     func summonMic(on: Bool) {
         if !on { turnOff(); return }
@@ -74,19 +81,20 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ear.onError = { [weak self] in self?.session = false; self?.bubble.fail($0); self?.rest() }
         #if !TESTCLI
         notch = Notch { [weak self] in self?.dash.show() }
-        _ = AX.trusted(prompt: true)   // asks once, right after install, not in the middle of a command
-        if Bugs.newCrash() { bubble.show("I crashed earlier and saved a report. Say \"Alice, fix the bug\" and I'll try to fix it.", autoHide: 12) }
+        if defaults.object(forKey: "welcomed") == nil { defaults.set(defaults.object(forKey: "loginSet") != nil, forKey: "welcomed") }
+        if !firstRun { _ = AX.trusted(prompt: true) }   // asks once, not in the middle of a command
+        if Bugs.newCrash() { bubble.show("I crashed earlier and saved a report." + (Fixer.canFix ? " Say \"Alice, fix the bug\" and I'll try to fix it." : ""), autoHide: 12) }
         if defaults.string(forKey: "appName") != "Alice" {   // renamed: point the login item at the new app
             defaults.set("Alice", forKey: "appName")
             if defaults.object(forKey: "loginSet") != nil, SMAppService.mainApp.status != .notRegistered { try? SMAppService.mainApp.unregister(); try? SMAppService.mainApp.register() }
         }
-        if defaults.object(forKey: "loginSet") == nil { try? SMAppService.mainApp.register(); defaults.set(true, forKey: "loginSet") }
-        Task {
+        defaults.set(true, forKey: "loginSet")
+        if !firstRun { Task {
             if wakeOn { wakeOK = await Listener.authorize() == nil; idleEar() }
             let k = Keychain.read()
             Log.debug("key ready: \(k != nil)")
             if k == nil, Keychain.ask() != nil { brain.forgetKey() }
-        }
+        } }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { self.notch?.place(); if self.state == .idle { self.pill.hide() } }
         }
@@ -241,7 +249,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if nothingYet, Live.isFix(whole, recent: Date().timeIntervalSince(Bugs.lastAt) < 900) { fixBugs(); return }
         if nothingYet, Live.isReport(whole) {
             Bugs.save("Reported by the user", sentence: text)
-            bubble.show("Bug saved. Say \"fix it\" and I'll try to fix it.", autoHide: 7)
+            bubble.show(Fixer.canFix ? "Bug saved. Say \"fix it\" and I'll try to fix it." : "Bug saved. You'll find it under Bug reports in settings.", autoHide: 7)
             if task == nil { rest() }
             return
         }
@@ -348,12 +356,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Saves a report for every failure and offers a fix when code could be the cause.
     func caught(_ problem: String, _ sentence: String) -> String {
         Bugs.save(problem, sentence: sentence)
-        return Bugs.isSetup(problem) ? problem : problem + "\n\nSay \"fix it\" and I'll try to fix this."
+        return Bugs.isSetup(problem) || !Fixer.canFix ? problem : problem + "\n\nSay \"fix it\" and I'll try to fix this."
     }
     var sentence: String { current?.text ?? "" }
 
     @objc func fixBugs() {
         if task == nil { rest() }
+        guard Fixer.canFix else { bubble.show("This copy can't change its own code. Your reports are under Bug reports in settings.", autoHide: 8); return }
         if fixer.busy { bubble.show("I'm already working on it.", autoHide: 4); return }
         Task {
             if fixer.ready == nil {
@@ -482,7 +491,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pi.submenu = pm; m.addItem(pi)
         add("Start at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         let n = Bugs.open().count
-        add(fixer.ready != nil ? "Install fix..." : n == 0 ? "No bugs saved" : "Fix saved bugs (\(n))", n == 0 && fixer.ready == nil ? #selector(openBugs) : #selector(fixBugs))
+        add(fixer.ready != nil ? "Install fix..." : n == 0 ? "No bugs saved" : (Fixer.canFix ? "Fix saved bugs (\(n))" : "\(n) saved bugs"), (n == 0 && fixer.ready == nil) || !Fixer.canFix ? #selector(openBugs) : #selector(fixBugs))
         add("Bug reports", #selector(openBugs))
         add("Action log", #selector(openLog))
         m.addItem(.separator())

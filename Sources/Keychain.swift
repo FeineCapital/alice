@@ -2,7 +2,25 @@ import AppKit
 import Security
 
 enum Keychain {
-    private static let helper = NSHomeDirectory() + "/Library/Application Support/Alice/keyhelper"
+    /// A downloaded Alice carries the helper inside and sets it up once. It is never replaced by an update.
+    private static let packed = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/keyhelper")
+    private static let helper: String = {
+        let dir = NSHomeDirectory() + "/Library/Application Support/Alice", fm = FileManager.default
+        guard fm.fileExists(atPath: packed.path) else { return dir + "/keyhelper" }
+        let at = dir + "/keyhelper-" + (Bundle.main.bundleIdentifier ?? "alice")
+        if !fm.isExecutableFile(atPath: at), let d = try? Data(contentsOf: packed) {
+            try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            fm.createFile(atPath: at, contents: d, attributes: [.posixPermissions: 0o755])
+        }
+        return at
+    }()
+    /// Alice --check-key: proves a key can be saved and read back, without touching one that is already there.
+    static func check() -> String {
+        guard hasHelper else { return "no helper" }
+        if read() != nil { return "a key is saved and readable" }
+        let ok = save("check-only"); _ = run("clear")
+        return ok && read() == nil ? "saving, reading and clearing a key works" : "saving a key failed"
+    }
     /// Used only when the app was built without a signing certificate, so there is no helper. macOS then asks again after each update.
     private static let own: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier ?? "alice", kSecAttrAccount as String: "anthropic"]
     private static var hasHelper: Bool { FileManager.default.isExecutableFile(atPath: helper) }

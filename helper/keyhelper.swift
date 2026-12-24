@@ -6,6 +6,7 @@ import Security
 // It answers only the signed Alice app, and never shows a pop-up.
 //   keyhelper get   writes the key to a pipe
 //   keyhelper set   reads the key from standard input
+//   keyhelper clear removes it
 func quit(_ c: Int32) -> Never { exit(c) }
 
 func calledByAlice() -> Bool {
@@ -33,5 +34,6 @@ case "set":
         q[kSecValueData as String] = d; q[kSecAttrLabel as String] = "Alice Claude key"
         guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else { quit(5) }
     }
+case "clear": SecItemDelete(item as CFDictionary)
 default: quit(2)
 }

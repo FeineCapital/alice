@@ -128,7 +128,8 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         if let first, allow.name != "Allow \(first.0)" { let r = allow.frame.maxX; allow.name = "Allow \(first.0)"; allow.frame = NSRect(x: r - allow.fit, y: allow.frame.minY, width: allow.fit, height: Chip.height) }
         pick(rights, first == nil ? "All allowed" : nil, allow)
         let n = Bugs.open().count
-        if n > 0, fix.name != "Fix \(n)" { fix.name = "Fix \(n)" }
+        let word = Fixer.canFix ? "Fix \(n)" : "See \(n)"
+        if n > 0, fix.name != word { fix.name = word }
         pick(bugs, n == 0 ? "None" : nil, fix)
     }
 
@@ -160,7 +161,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     @objc private func key() { c.newKey() }
     @objc private func turnOnChrome() { c.chromeControl() }
     @objc private func openAccess() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(missing)")!) }
-    @objc private func fixThem() { c.fixBugs() }
+    @objc private func fixThem() { if Fixer.canFix { c.fixBugs() } else { c.openBugs() } }
     @objc private func reports() { c.openBugs() }
     @objc private func openLog() { c.openLog() }
     @objc private func quitApp() { c.quit() }

@@ -137,6 +137,9 @@ import AppKit
             var wrong = 0
             for i in 0..<200 { let was = c.micOff; c.dash.pressMic(); if i % 3 == 0 { c.dash.refresh() }; if c.micOff == was { wrong += 1 } }
             print("200 presses, wrong:", wrong); exit(wrong == 0 ? 0 : 1)
+        case "welcome":
+            NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
+            let w = Welcome(c); let v = w.build(); w.refresh(); snap(v, a[1]); exit(0)
         case "dash":
             NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
             Answers.home = nil; c.setup(); let v = c.dash.build(); c.dash.refresh(); snap(v, a[1]); exit(0)

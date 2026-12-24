@@ -68,6 +68,14 @@ final class Fixer {
         return nil
     }
 
+    /// Only a copy built from source on this Mac can repair itself. A downloaded one can't.
+    static var canFix: Bool {
+        #if TESTCLI
+        return true
+        #else
+        return (Bundle.main.object(forInfoDictionaryKey: "AliceSource") as? String).map { FileManager.default.fileExists(atPath: $0 + "/build.sh") } ?? false
+        #endif
+    }
     private var source: URL? {
         #if TESTCLI
         return ProcessInfo.processInfo.environment["JSRC"].map { URL(fileURLWithPath: $0) }

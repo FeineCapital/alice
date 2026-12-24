@@ -15,7 +15,19 @@ A voice assistant for your Mac. Say "Alice", then keep talking. She stays with y
 
 ## Install
 
-You need a Mac with Apple silicon, macOS 14 or later, Xcode, Google Chrome, and a [Claude API key](https://platform.claude.com). You pay Anthropic for what you use.
+**[Download Alice](https://github.com/FeineCapital/alice/releases/latest/download/Alice.dmg)**
+
+1. Open the download and drag Alice onto Applications.
+2. Open Alice. The first time, macOS says it can't check the app, because Alice isn't registered with Apple. Click Done, then go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+3. Follow the welcome screen. You add your own [Claude API key](https://platform.claude.com/settings/keys), then allow the microphone, Accessibility and Chrome.
+
+Alice is free. You pay Anthropic for what you use with your key. You need a Mac with an Apple chip (M1 or newer), macOS 14 or later, and Google Chrome.
+
+One of the steps turns on Chrome's View > Developer > Allow JavaScript from Apple Events. While that is on, any app you allow to control Chrome can read and click on your pages.
+
+### Build it yourself
+
+With Xcode installed:
 
 ```bash
 ./make-signing.sh   # once: lets macOS remember the permissions you give Alice
@@ -23,7 +35,7 @@ You need a Mac with Apple silicon, macOS 14 or later, Xcode, Google Chrome, and 
 open ~/Applications/Alice.app
 ```
 
-Alice asks for your key in a secure field and keeps it in the Keychain. In Chrome, turn on View > Developer > Allow JavaScript from Apple Events. While that is on, any app you allow to control Chrome can read and click on your pages.
+A copy you build can also repair itself: say "fix it" after something goes wrong.
 
 ## Use
 
@@ -50,7 +62,8 @@ Your words, as text, and the page or window Alice needs for a task go to Anthrop
 | `Sources/Brain.swift`, `Tools.swift` | Claude and the tools it can use |
 | `Sources/Pages.swift`, `page/` | Working inside Chrome |
 | `Sources/Safety.swift`, `page/page.js` | What always needs your OK |
-| `Sources/Fixer.swift` | "Fix it": writes a fix, tests it, asks before installing |
+| `Sources/Fixer.swift` | "Fix it": writes a fix, tests it, asks before installing. Only in copies built from source |
+| `Sources/Welcome.swift` | The first-time steps |
 | `brand/` | Logos, icons, banners and templates. `./brand/make.sh post "Headline" "A line"` makes a new one |
 
 Tests: `./build.sh test`, then `~/Library/Caches/AliceBuild/alice-test selftest`.

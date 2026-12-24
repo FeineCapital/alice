@@ -1,5 +1,8 @@
 import AppKit
 setvbuf(stdout, nil, _IOLBF, 0)
+#if !TESTCLI
+if CommandLine.arguments.contains("--check-key") { print(Keychain.check()); exit(0) }
+#endif
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let controller = MainActor.assumeIsolated { Controller() }
