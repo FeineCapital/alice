@@ -16,21 +16,11 @@ extension Art {
     func logo(_ x: Double, _ y: Double, _ s: Double, _ t: Theme) { t.dark ? mark(x, y, s) : badge(x, y, s) }
     /// Mark and name side by side. Returns the width.
     @discardableResult func lockup(_ x: Double, _ y: Double, _ s: Double, _ t: Theme) -> Double { let g = t.dark ? 1.17 : 1.08; logo(x, y, s, t); word(x + s * g, y + s * 0.17, s * 0.56, t.ink); return s * g + Art.wordWidth(s * 0.56) }
-    /// A question and Alice's answer, as they look in the app.
-    func chat(_ x: Double, _ y: Double, _ k: Double, _ t: Theme, ask: String, say: String) {
-        let aw = Art.width(ask, 15 * k, .sans) + 36 * k
-        rect(x + 360 * k - aw, y, aw, 40 * k, 20 * k, t.dark ? 0x3A3A37 : Ink.lavender); text(ask, x + 360 * k - aw + 18 * k, y + 25.5 * k, 15 * k, .sans, t.dark ? Ink.paper : Ink.black)
-        let top = y + 54 * k, hgt = 78 * k
-        rect(x, top, 360 * k, hgt, 16 * k, t.card); frame(x, top, 360 * k, hgt, 16 * k, t.edge, 1 * k)
-        logo(x + 17 * k, top + 26 * k, 26 * k, t); text(say, x + 58 * k, top + 45 * k, 18 * k, .serif, t.ink)
-    }
-    /// Name and line on the left, a conversation on the orange shape on the right.
+    /// Name and line on the left, the mark on the right.
     func hero(_ t: Theme, x0: Double, x1: Double, y0: Double, y1: Double, line: String = "Control your Mac with your voice.") {
         let H = y1 - y0, mid = (y0 + y1) / 2, wh = H * 0.27
         word(x0, mid - H * 0.3, wh, t.ink); text(line, x0 + H * 0.01, mid + H * 0.17, H * 0.088, .serif, t.ink); text("Powered by Claude", x0 + H * 0.012, mid + H * 0.285, H * 0.058, .sans, t.soft)
-        let s = H * 1.02, bx = x1 - s * 0.98, k = H / 330
-        fill(Shape.curve(Shape.blob, bx, mid - s / 2, s, close: true), Ink.clay)
-        chat(bx + s * 0.5 - 180 * k * 1.0, mid - 66 * k, k, t, ask: "What\u{2019}s the weather?", say: "It\u{2019}s 77\u{B0} and clear in Miami.")
+        let s = H * 1.02; logo(x1 - s, mid - s / 2, s, t)
     }
     func poster(_ t: Theme, _ headline: String, _ sub: String) {
         ground(t)
