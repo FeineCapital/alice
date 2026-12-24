@@ -8,6 +8,8 @@ final class Listener {
     var onWake: (() -> Void)?          // main thread
     var onLive: ((Int, String, Bool) -> Void)?  // main thread, the sentence so far; true after a short breath
     var onText: ((Int, String) -> Void)?        // main thread, the finished sentence
+    var onLevel: ((Float) -> Void)?             // main thread, 0 to 1, only during a conversation
+    private var sentLevel: Float = 0
     var onTimeout: (() -> Void)?       // main thread, nothing was said
     var onError: ((String) -> Void)?   // main thread
 
@@ -117,6 +119,10 @@ final class Listener {
         let loud = rms > max(floorLevel * 2.2, 0.004)
         let now = Date()
         if loud { lastLoud = now }
+        if mode == .talk || mode == .reply {
+            let l = loud ? min(1, max(0.15, (rms - floorLevel) / 0.05)) : 0
+            if l > 0 || sentLevel > 0 { sentLevel = l; DispatchQueue.main.async { self.onLevel?(l) } }
+        }
         if req != nil { req?.append(b) } else {
             pre.append(b); if pre.count > 7 { pre.removeFirst() }
             if loud { uid += 1; beginRecognition() }

@@ -70,59 +70,94 @@ class Slab: NSView {
     }
 }
 
-/// Alice's mark. It breathes while listening, writes its line while working, and rests when paused.
-/// The motion runs in the window server only while it is on screen.
+/// Alice's mark. While listening, a white line loops across the middle of the dot and grows with the voice.
+/// While thinking, the line curls up and spins. The motion runs in the window server only while it is on screen.
 final class Mark: NSView {
     enum Look { case full, listening, working, paused, off }
     var look = Look.full { didSet { if look != oldValue { needsDisplay = true; move() } } }
-    private let pen = CAShapeLayer()
-    override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true; pen.fillColor = nil; pen.lineCap = .round; pen.lineJoin = .round; pen.isHidden = true; layer?.addSublayer(pen) }
+    /// How loud the voice is, 0 to 1.
+    var level: CGFloat = 0 { didSet { if look == .listening, abs(level - oldValue) > 0.02 { grow() } } }
+    private let dot = CALayer(), edge = CAShapeLayer(), pen = CAShapeLayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame); wantsLayer = true
+        pen.fillColor = nil; pen.lineCap = .round; pen.lineJoin = .round; pen.strokeColor = Style.white.cgColor
+        dot.mask = edge; dot.isHidden = true; dot.addSublayer(pen); layer?.addSublayer(dot)
+    }
     required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ p: NSPoint) -> NSView? { nil }
 
     private var square: NSRect { let s = min(bounds.width, bounds.height); return NSRect(x: bounds.midX - s / 2, y: bounds.midY - s / 2, width: s, height: s) }
-    private var wide: NSRect { square }
+    private var step: CGFloat { square.width * 0.4 }        // from one loop to the next
+    private var weight: CGFloat { max(1.4, square.width * 0.075) }
+
+    /// Handwritten loops, a little slanted, one step wider than the dot on each side so they can flow without a seam.
+    private func loops(_ level: CGFloat) -> CGPath {
+        let p = CGMutablePath(), k = step / (2 * .pi), size = square.width * (0.135 + 0.115 * min(1, max(0, level))), n = 5
+        for i in 0...(n * 36) {
+            let t = CGFloat(i) / 36 * 2 * .pi, y = size * cos(t)
+            let q = CGPoint(x: square.minX - step + k * t - size * 0.85 * sin(t) + y * 0.35, y: square.midY + y)
+            if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
+        }
+        return p
+    }
+    /// The same line curled up into a swirl, centered on zero so it can spin.
+    private var knot: CGPath {
+        let p = CGMutablePath(), s = square.width
+        for i in 0...90 { let f = CGFloat(i) / 90, t = f * 3.5 * .pi, r = s * (0.03 + 0.29 * f), q = CGPoint(x: r * cos(t), y: r * sin(t)); if i == 0 { p.move(to: q) } else { p.addLine(to: q) } }
+        return p
+    }
 
     override func draw(_ r: NSRect) {
-        func fill(_ c: NSColor) { c.setFill(); let p = NSBezierPath(cgPath: Style.blob(square)); p.fill() }
-        func write(_ box: NSRect, _ c: NSColor, _ w: CGFloat) { let p = NSBezierPath(cgPath: Style.stroke(box)); p.lineWidth = w; p.lineCapStyle = .round; p.lineJoinStyle = .round; c.setStroke(); p.stroke() }
+        func fill(_ c: NSColor) { c.setFill(); NSBezierPath(cgPath: Style.blob(square)).fill() }
+        func write(_ path: CGPath, _ w: CGFloat) { let p = NSBezierPath(cgPath: path); p.lineWidth = w; p.lineCapStyle = .round; p.lineJoinStyle = .round; Style.white.setStroke(); p.stroke() }
+        func inside(_ path: CGPath) { NSGraphicsContext.saveGraphicsState(); NSBezierPath(cgPath: Style.blob(square)).addClip(); write(path, weight); NSGraphicsContext.restoreGraphicsState() }
+        #if TESTCLI
+        let still = true
+        #else
+        let still = Style.still
+        #endif
         switch look {
-        case .listening: fill(Style.clay)
-        case .paused: fill(Style.off)
+        case .listening: fill(Style.clay); if still { inside(loops(level)) }
+        case .working:
+            fill(Style.clay)
+            if still { var t = CGAffineTransform(translationX: square.midX, y: square.midY); inside(knot.copy(using: &t)!) }
+        case .paused: fill(Style.off); inside(loops(0))
         case .full, .off:
             fill(look == .full ? Style.clay : Style.off)
             // A white A. On dark it runs past the shape; on light it stays inside, where it can be seen.
             let s = square, dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            if dark { write(NSRect(x: s.minX - s.width * 0.025, y: s.minY - s.width * 0.05, width: s.width * 1.05, height: s.width * 1.05), Style.white, s.width * 0.07) }
-            else { write(NSRect(x: s.minX + s.width * 0.2, y: s.minY + s.width * 0.195, width: s.width * 0.6, height: s.width * 0.6), Style.white, s.width * 0.062) }
-        case .working:
-            #if TESTCLI
-            write(wide, Style.clay, 2.2)
-            #else
-            if Style.still { write(wide, Style.clay, 2.2) }
-            #endif
+            if dark { write(Style.stroke(NSRect(x: s.minX - s.width * 0.025, y: s.minY - s.width * 0.05, width: s.width * 1.05, height: s.width * 1.05)), s.width * 0.07) }
+            else { write(Style.stroke(NSRect(x: s.minX + s.width * 0.2, y: s.minY + s.width * 0.195, width: s.width * 0.6, height: s.width * 0.6)), s.width * 0.062) }
         }
     }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); move() }
     override func layout() { super.layout(); if look == .working || look == .listening { move() } }
 
+    private func grow() {
+        let to = loops(level)
+        guard !dot.isHidden else { return }
+        let a = CABasicAnimation(keyPath: "path"); a.fromValue = pen.presentation()?.path ?? pen.path; a.toValue = to; a.duration = 0.16; a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        CATransaction.begin(); CATransaction.setDisableActions(true); pen.path = to; pen.add(a, forKey: "voice"); CATransaction.commit()
+    }
+
     private func move() {
         #if !TESTCLI
-        layer?.removeAnimation(forKey: "breathe"); pen.removeAllAnimations(); pen.isHidden = true
-        guard window != nil, !Style.still, bounds.width > 0 else { return }
+        CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+        pen.removeAllAnimations(); dot.isHidden = true
+        guard window != nil, !Style.still, bounds.width > 0, look == .listening || look == .working else { return }
+        dot.isHidden = false; dot.frame = bounds; edge.frame = bounds; edge.path = Style.blob(square); pen.lineWidth = weight
+        dot.contentsScale = window?.backingScaleFactor ?? 2; pen.contentsScale = dot.contentsScale
+        let a: CABasicAnimation
         if look == .listening {
-            func at(_ s: CGFloat) -> CATransform3D { CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(bounds.midX, bounds.midY, 0), s, s, 1), -bounds.midX, -bounds.midY, 0) }
-            let a = CABasicAnimation(keyPath: "sublayerTransform"); _ = a
-            let b = CABasicAnimation(keyPath: "transform"); b.fromValue = at(0.86); b.toValue = at(1.04)
-            b.duration = 1.1; b.autoreverses = true; b.repeatCount = .infinity; b.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut); b.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
-            layer?.add(b, forKey: "breathe")
-        } else if look == .working {
-            pen.isHidden = false; pen.frame = bounds; pen.path = Style.stroke(wide); pen.lineWidth = 2.2; pen.strokeColor = Style.clay.cgColor
-            func key(_ k: String, _ v: [CGFloat]) -> CAKeyframeAnimation { let a = CAKeyframeAnimation(keyPath: k); a.values = v; a.keyTimes = [0, 0.5, 0.62, 1]; a.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 3); return a }
-            let g = CAAnimationGroup(); g.animations = [key("strokeEnd", [0.02, 1, 1, 1]), key("strokeStart", [0, 0, 0, 0.98])]
-            g.duration = 1.7; g.repeatCount = .infinity; g.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 60, preferred: 30)
-            pen.add(g, forKey: "write")
+            pen.path = loops(level); pen.position = .zero
+            a = CABasicAnimation(keyPath: "position.x"); a.fromValue = 0; a.toValue = -step; a.duration = 0.85
+        } else {
+            pen.path = knot; pen.position = CGPoint(x: square.midX, y: square.midY)
+            a = CABasicAnimation(keyPath: "transform.rotation.z"); a.fromValue = 0; a.toValue = 2 * CGFloat.pi; a.duration = 1.2
         }
+        a.repeatCount = .infinity; a.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 60, preferred: 30)
+        pen.add(a, forKey: "flow")
         #endif
     }
 }

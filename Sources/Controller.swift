@@ -80,6 +80,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pill.onEsc = { [weak self] in self?.esc() }
         ear.onLive = { [weak self] in self?.spoken($0, $1, stable: $2) }
         ear.onText = { [weak self] in self?.spokenEnd($0, $1) }
+        ear.onLevel = { [weak self] in self?.pill.hear(CGFloat($0)) }
         ear.onWake = { [weak self] in self?.woke() }
         ear.onTimeout = { [weak self] in self?.timedOut() }
         ear.onError = { [weak self] in self?.session = false; self?.bubble.fail($0); self?.rest() }

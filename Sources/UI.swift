@@ -53,7 +53,7 @@ final class Notch {
     }
 }
 
-/// A small paper pill under the camera. The shape breathes while listening, a line writes itself while working, grey is paused.
+/// A small paper pill under the camera. A white line loops on the dot while listening, spins while thinking, and rests in grey when paused.
 @MainActor
 final class Pill: NSObject, NSTextFieldDelegate {
     enum Look { case listening, working, paused, typing }
@@ -85,7 +85,7 @@ final class Pill: NSObject, NSTextFieldDelegate {
                               width: size.width, height: size.height), display: false)
         back.radius = typing ? 14 : size.height / 2
         mark.look = typing ? .full : look == .working ? .working : look == .paused ? .paused : .listening
-        mark.frame = typing ? NSRect(x: 14, y: 12, width: 20, height: 20) : look == .working ? NSRect(x: 20, y: 1, width: 24, height: 24) : NSRect(x: 25, y: 6, width: 14, height: 14)
+        mark.frame = typing ? NSRect(x: 14, y: 12, width: 20, height: 20) : NSRect(x: 22, y: 3, width: 20, height: 20)
         field.isHidden = !typing; well.isHidden = !typing
         panel.allowKey = typing
         back.onClick = typing ? nil : { [weak self] in self?.onClick?() }
@@ -104,7 +104,8 @@ final class Pill: NSObject, NSTextFieldDelegate {
         panel.invalidateShadow()
     }
 
-    func hide() { panel.orderOut(nil); field.stringValue = "" }
+    func hide() { panel.orderOut(nil); field.stringValue = ""; mark.level = 0 }
+    func hear(_ level: CGFloat) { mark.level = level }
 
     func control(_ c: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         if sel == #selector(NSResponder.cancelOperation(_:)) { onEsc?(); return true }

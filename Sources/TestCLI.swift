@@ -132,6 +132,11 @@ import AppKit
                 }
                 exit(0)
             }
+        case "line":    // the dot, large, in each state
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+            let v = Slab(.paper, 0, NSRect(x: 0, y: 0, width: 1000, height: 220)), w = NSWindow(contentRect: v.frame, styleMask: [], backing: .buffered, defer: false); w.contentView = v
+            for (i, l) in [(Mark.Look.listening, CGFloat(0)), (.listening, 0.5), (.listening, 1), (.working, 0), (.paused, 0)].enumerated() { let m = Mark(frame: NSRect(x: 20 + i * 200, y: 30, width: 160, height: 160)); m.look = l.0; m.level = l.1; v.addSubview(m) }
+            snap(v, a[1]); exit(0)
         case "clicks":  // presses the mic switch many times and checks every press counts exactly once
             c.setup(); c.dash.build(); c.dash.refresh()
             var wrong = 0
