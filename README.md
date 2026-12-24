@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/banners/readme-dark.png">
-  <img alt="Alice. Talk to your Mac. It gets done." src="brand/banners/readme-light.png">
+  <img alt="Alice. Control your Mac with your voice." src="brand/banners/readme-light.png">
 </picture>
 
 # Alice

@@ -25,7 +25,7 @@ extension Art {
         logo(x + 17 * k, top + 26 * k, 26 * k, t); text(say, x + 58 * k, top + 45 * k, 18 * k, .serif, t.ink)
     }
     /// Name and line on the left, a conversation on the orange shape on the right.
-    func hero(_ t: Theme, x0: Double, x1: Double, y0: Double, y1: Double, line: String = "Talk to your Mac.\nIt gets done.") {
+    func hero(_ t: Theme, x0: Double, x1: Double, y0: Double, y1: Double, line: String = "Control your Mac\nwith your voice.") {
         let H = y1 - y0, W = x1 - x0, mid = (y0 + y1) / 2, wh = H * 0.27
         word(x0, mid - H * 0.3, wh, t.ink); block(line, x0 + H * 0.01, mid + H * 0.17, H * 0.088, .serif, t.soft, fit: W * 0.5, gap: 1.3)
         let s = H * 1.02, bx = x1 - s * 0.98, k = H / 330
