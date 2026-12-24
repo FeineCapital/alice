@@ -93,8 +93,11 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               { row("Permissions", self.allow, value: self.rights) },
               { row("Bugs", self.fix, value: self.bugs) }])
 
-        let links = [TextLink("Action log", self, #selector(openLog)), TextLink("Bug reports", self, #selector(reports)), TextLink("Quit Alice", self, #selector(quitApp))]
-        links[0].frame.origin = NSPoint(x: Self.margin - 2, y: y); links[1].frame.origin = NSPoint(x: ((Self.W - links[1].frame.width) / 2).rounded(), y: y); links[2].frame.origin = NSPoint(x: Self.W - Self.margin - links[2].frame.width + 2, y: y)
+        let links = [TextLink("Tour", self, #selector(tour)), TextLink("Action log", self, #selector(openLog)), TextLink("Bug reports", self, #selector(reports)), TextLink("Quit Alice", self, #selector(quitApp))]
+        // Even gaps between the words, edges on the cards
+        let gap = (Self.W - Self.margin * 2 + 4 - links.reduce(0) { $0 + $1.frame.width }) / CGFloat(links.count - 1)
+        var lx = Self.margin - 2
+        for l in links { l.frame.origin = NSPoint(x: lx.rounded(), y: y); lx += l.frame.width + gap }
         for l in links { v.addSubview(l) }
         y += 34
 
@@ -163,6 +166,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     @objc private func openAccess() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(missing)")!) }
     @objc private func fixThem() { if Fixer.canFix { c.fixBugs() } else { c.openBugs() } }
     @objc private func reports() { c.openBugs() }
+    @objc private func tour() { window?.close(); c.tour() }
     @objc private func openLog() { c.openLog() }
     @objc private func quitApp() { c.quit() }
     private func say(_ s: String) { notice = s; noticeUntil = Date().addingTimeInterval(5) }

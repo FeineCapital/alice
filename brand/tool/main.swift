@@ -86,6 +86,40 @@ banner("discord", 960, 540, .night, (64, 896, 118, 422))
 banner("youtube", 2560, 1440, .night, (530, 2030, 512, 928))
 banner("product-hunt", 1270, 760, .day, (90, 1180, 180, 580))
 
+// X posts: what it is, and how to start
+extension Art {
+    func said(_ t: String, right: Double, _ y: Double, _ k: Double, _ th: Theme) { let w = Art.width(t, 16 * k, .sans) + 40 * k; rect(right - w, y, w, 44 * k, 22 * k, th.dark ? 0x3A3A37 : Ink.lavender); text(t, right - w + 20 * k, y + 27.8 * k, 16 * k, .sans, th.ink) }
+    func reply(_ lines: [String], _ x: Double, _ y: Double, _ w: Double, _ k: Double, _ th: Theme, send: Bool = false) {
+        let h = (34 + Double(lines.count) * 27 + (send ? 50 : 0)) * k
+        rect(x, y, w, h, 16 * k, th.card); frame(x, y, w, h, 16 * k, th.edge, 1.2 * k); logo(x + 18 * k, y + 17 * k, 28 * k, th)
+        for (i, l) in lines.enumerated() { text(l, x + 62 * k, y + (37 + Double(i) * 27) * k, 18 * k, .serif, th.ink) }
+        if send { let b = y + h - 50 * k; rect(x + w - 92 * k, b, 76 * k, 34 * k, 9 * k, th.ink); text("Send", x + w - 54 * k, b + 22.5 * k, 14.5 * k, .sansBold, th.back, center: true)
+            frame(x + w - 184 * k, b, 82 * k, 34 * k, 9 * k, th.edge, 1.2 * k); text("Cancel", x + w - 143 * k, b + 22.5 * k, 14.5 * k, .sansBold, th.ink, center: true) }
+    }
+}
+for (m, t) in [("dark", Theme.night), ("light", .day)] {
+    let a = Art(1600, 900), L = 104.0; a.ground(t)
+    a.lockup(L, 92, 96, t)
+    var y = a.block("Say it out loud.\nYour Mac does it.", L, 344, 82, .serifBold, t.ink, fit: 800, gap: 1.12)
+    y = a.block("Alice is a free voice assistant for your Mac. Open things, play music, message friends and get answers, just by talking.", L, y + 6, 30, .sans, t.soft, fit: 640, gap: 1.45)
+    a.text("Powered by Claude", L, 812, 26, .sansBold, t.ink)
+    a.fill(Shape.curve(Shape.blob, 880, 90, 720, close: true), Ink.clay)
+    let x = 950.0, w = 540.0, k = 1.22
+    a.said("Open YouTube and play Hey Jude", right: x + w, 158, k, t)
+    a.said("What\u{2019}s the weather?", right: x + w, 246, k, t); a.reply(["It\u{2019}s 77\u{B0} and clear in Miami."], x, 316, w, k, t)
+    a.said("Tell the chat I\u{2019}m running late", right: x + w, 440, k, t); a.reply(["Send to #general on Discord", "I\u{2019}m running late"], x, 510, w, k, t, send: true)
+    save(a, "banners/x-post-\(m)")
+}
+let how = Art(1600, 900), t = Theme.night; how.ground(t); how.lockup(104, 92, 96, t)
+how.text("Talking in three steps", 104, 330, 70, .serifBold, t.ink)
+for (i, s) in [("1", "Download it", "Free for Macs with an Apple chip. Drag it to Applications and open it."), ("2", "Add your Claude key", "It stays in your Mac\u{2019}s Keychain. You pay Anthropic for what you use."), ("3", "Say \u{201C}Alice\u{201D}", "Then keep talking. Nothing gets sent until you say so.")].enumerated() {
+    let x = 104 + Double(i) * 474, w = 444.0; how.rect(x, 410, w, 300, 24, t.card); how.frame(x, 410, w, 300, 24, t.edge, 1.5)
+    how.fill(Shape.curve(Shape.blob, x + 28, 438, 66, close: true), Ink.clay); how.text(s.0, x + 60, 482, 30, .sansBold, Ink.white, center: true)
+    how.text(s.1, x + 34, 566, 34, .serifBold, t.ink); how.block(s.2, x + 34, 612, 23, .sans, t.soft, fit: w - 66, gap: 1.42)
+}
+how.text("github.com/FeineCapital/alice", 104, 812, 26, .sansBold, t.ink); let pw = Art.width("Powered by Claude", 26, .sansBold); how.text("Powered by Claude", 1496 - pw, 812, 26, .sansBold, t.soft)
+save(how, "banners/x-post-how")
+
 // Templates
 for (n, z) in sizes { for (m, t) in [("dark", Theme.night), ("light", .day)] { let a = Art(z.0, z.1); a.poster(t, "Your headline goes here", "One short line about what\u{2019}s new."); save(a, "templates/\(n)-\(m)") } }
 let ex = Art(1200, 675); ex.poster(.night, "Moves while you\u{2019}re still talking", "Say \u{201C}open YouTube and play a song.\u{201D} It\u{2019}s open before you finish."); save(ex, "templates/example", svg: false)

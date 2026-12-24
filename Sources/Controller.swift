@@ -47,14 +47,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let e = NSAppleEventManager.shared().currentAppleEvent
         let atLogin = e?.eventID == AEEventID(kAEOpenApplication) && e?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         setup()
-        if firstRun { welcome.show() } else if !atLogin { dash.show() }
+        if firstRun || CommandLine.arguments.contains("--tour") { welcome.show() } else if !atLogin { dash.show() }
     }
     /// Clicking the app again, in Finder, Launchpad or Spotlight.
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool { if firstRun { welcome.show() } else { dash.show() }; return false }
     /// Until the welcome steps are finished.
     private var firstRun: Bool { defaults.object(forKey: "welcomed") as? Bool == false }
+    func tour() { welcome.show() }
     func welcomed() {
-        defaults.set(true, forKey: "welcomed"); wakeOK = true; idleEar()
+        let first = firstRun
+        defaults.set(true, forKey: "welcomed")
+        guard first else { return }     // only looking at the tour again
+        wakeOK = true; idleEar()
         bubble.show("I'm ready. Say \u{201C}Alice, what's the weather?\u{201D} and keep talking. Click the notch for settings.", autoHide: 14)
     }
     @objc private func openDash() { dash.show() }

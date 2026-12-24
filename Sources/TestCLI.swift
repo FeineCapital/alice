@@ -139,7 +139,9 @@ import AppKit
             print("200 presses, wrong:", wrong); exit(wrong == 0 ? 0 : 1)
         case "welcome":
             NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
-            let w = Welcome(c); let v = w.build(); w.refresh(); snap(v, a[1]); exit(0)
+            let w = Welcome(c), v = w.build()
+            for i in 0..<5 { w.turn(to: i); snap(v, "\(a[1])/w\(i).png") }
+            w.turn(to: 0, scene: 1); snap(v, "\(a[1])/w5.png"); w.turn(to: 0, scene: 2); snap(v, "\(a[1])/w6.png"); exit(0)
         case "dash":
             NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
             Answers.home = nil; c.setup(); let v = c.dash.build(); c.dash.refresh(); snap(v, a[1]); exit(0)
