@@ -175,7 +175,7 @@ final class Bubble: NSObject {
         text = s; self.onOK = onOK; self.onCancel = onCancel
         if ok == nil { line(s, autoHide); return }
         let w: CGFloat = 340, pad: CGFloat = pad3, btn: CGFloat = ok == nil ? 0 : 42, inset: CGFloat = pad3
-        let font = Style.serif(14.5), para = NSMutableParagraphStyle(); para.lineSpacing = 3
+        let font = Style.sans(16, .medium), para = NSMutableParagraphStyle(); para.lineSpacing = 3
         let need = (s as NSString).boundingRect(with: NSSize(width: w - inset - pad, height: 1e5), options: [.usesLineFragmentOrigin, .usesFontLeading],
                                                 attributes: [.font: font, .paragraphStyle: para]).height.rounded(.up) + 4
         let th = min(need, 420), h = th + pad * 2 + btn
@@ -201,13 +201,13 @@ final class Bubble: NSObject {
     private func line(_ s: String, _ autoHide: Double?) {
         let one = s.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
         let room = min(900, NSScreen.current.frame.width - 160)
-        var size: CGFloat = 15, tw: CGFloat = 0
-        repeat { tw = (one as NSString).size(withAttributes: [.font: Style.serif(size)]).width.rounded(.up) + 4; size -= 1 } while tw > room && size >= 13
+        var size: CGFloat = 16, tw: CGFloat = 0
+        repeat { tw = (one as NSString).size(withAttributes: [.font: Style.sans(size, .medium)]).width.rounded(.up) + 4; size -= 1 } while tw > room && size >= 14
         size += 1
-        let shown = min(tw, room), w = shown + 36, h: CGFloat = 37
-        let v = Slab(.panel, h / 2, NSRect(x: 0, y: 0, width: w, height: h)), clip = NSView(frame: NSRect(x: 18, y: 0, width: shown, height: h))
+        let shown = min(tw, room), w = shown + 40, h = Pill.height
+        let v = Slab(.panel, h / 2, NSRect(x: 0, y: 0, width: w, height: h)), clip = NSView(frame: NSRect(x: 20, y: 0, width: shown, height: h))
         clip.wantsLayer = true; clip.layer?.masksToBounds = true
-        let t = NSTextField(labelWithString: one); t.font = Style.serif(size); t.textColor = Style.ink; t.lineBreakMode = .byClipping
+        let t = NSTextField(labelWithString: one); t.font = Style.sans(size, .medium); t.textColor = Style.ink; t.lineBreakMode = .byClipping
         let th = t.intrinsicContentSize.height; t.frame = NSRect(x: 0, y: ((h - th) / 2).rounded(), width: tw + 4, height: th); clip.addSubview(t); v.addSubview(clip)
         panel.contentView = v; panel.hasShadow = true; panel.ignoresMouseEvents = true
         var stay = autoHide
