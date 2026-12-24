@@ -98,11 +98,11 @@ final class Welcome: NSObject, NSWindowDelegate {
 
         // 3. Who is in charge
         list("You stay in charge", "Alice works in the open, and you can stop her at any time.\nMove the mouse and she pauses.", [
-            ("checkmark.circle.fill", "Asks before anything goes out", "You see the exact words and who they\u{2019}re for first."),
+            ("hand.raised.fill", "Asks before anything goes out", "You see the exact words and who they\u{2019}re for first."),
             ("mic.slash.fill", "The mic really turns off", "Say \u{201C}turn off\u{201D}, or press \(c.hotkeyName) to switch it on and off."),
             ("lock.fill", "Never types passwords", "Card numbers are off limits too."),
             ("waveform", "Your voice stays on this Mac", "Speech is turned into text here, not online."),
-            ("arrow.up.circle.fill", "What Claude sees", "Your words as text, and the page or window you ask about.")])
+            ("eye.fill", "What Claude sees", "Your words as text, and the page or window you ask about.")])
 
         // 4. Setup
         let s = page(), y = head(s, "Four quick steps", "Alice is free. Claude does the thinking with your own key,\nand Anthropic bills you for what you use."), h: CGFloat = 74
