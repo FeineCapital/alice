@@ -56,7 +56,7 @@ final class Notch {
 extension NSScreen {
     /// The screen in use, and the y just under its notch or menu bar.
     static var current: NSScreen { screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? main ?? screens[0] }
-    var underNotch: CGFloat { frame.maxY - (safeAreaInsets.top > 0 ? safeAreaInsets.top : frame.maxY - visibleFrame.maxY) - 7 }
+    var underNotch: CGFloat { frame.maxY - (safeAreaInsets.top > 0 ? safeAreaInsets.top : frame.maxY - visibleFrame.maxY) - 5 }
 }
 
 /// A small pill under the notch: one word, then the dot. White bars follow the voice while listening, a line loops while thinking.
@@ -64,8 +64,8 @@ extension NSScreen {
 @MainActor
 final class Pill: NSObject, NSTextFieldDelegate {
     enum Look { case listening, working, paused, typing }
-    static let height: CGFloat = 56
-    private let panel = KeyPanel(NSRect(x: 0, y: 0, width: 220, height: 56))
+    static let height: CGFloat = 39
+    private let panel = KeyPanel(NSRect(x: 0, y: 0, width: 154, height: 39))
     private let back = ClickView(), mark = Mark(), word = NSTextField(labelWithString: ""), field = NSTextField()
     private var base: Look?, notice: DispatchWorkItem?, token = 0
     var onSubmit: ((String) -> Void)?, onEsc: (() -> Void)?, onClick: (() -> Void)?
@@ -75,9 +75,9 @@ final class Pill: NSObject, NSTextFieldDelegate {
         super.init()
         panel.contentView = back; panel.hasShadow = true
         back.setAccessibilityRole(.button); back.kind = .panel
-        word.font = Style.sans(23, .medium); word.textColor = Style.ink; word.setAccessibilityElement(false)
+        word.font = Style.sans(16, .medium); word.textColor = Style.ink; word.setAccessibilityElement(false)
         field.isBordered = false; field.drawsBackground = false; field.focusRingType = .none
-        field.textColor = Style.ink; field.font = Style.sans(20)
+        field.textColor = Style.ink; field.font = Style.sans(15)
         field.cell?.usesSingleLineMode = true; field.cell?.isScrollable = true
         field.delegate = self
         for v in [word, mark, field] { back.addSubview(v) }
@@ -123,11 +123,11 @@ final class Pill: NSObject, NSTextFieldDelegate {
     /// The word, then the dot, both centered on the pill's height.
     private func place(_ s: String, _ look: Mark.Look) {
         let h = Self.height, tw = (s as NSString).size(withAttributes: [.font: word.font!]).width.rounded(.up)
-        let w = 28 + tw + 16 + 40 + 24, scr = NSScreen.current
+        let w = 20 + tw + 11 + 28 + 16, scr = NSScreen.current
         let r = NSRect(x: (scr.frame.midX - w / 2).rounded(), y: scr.underNotch - h, width: w, height: h)
         token += 1
         word.stringValue = s; word.isHidden = false; field.isHidden = true
-        word.frame = NSRect(x: 26, y: 13.5, width: tw + 6, height: 29); mark.look = look; mark.frame = NSRect(x: w - 64, y: 8, width: 40, height: 40)
+        word.frame = NSRect(x: 18, y: 9.5, width: tw + 6, height: 20); mark.look = look; mark.frame = NSRect(x: w - 44, y: 5.5, width: 28, height: 28)
         back.radius = h / 2; back.onClick = { [weak self] in self?.onClick?() }
         back.setAccessibilityElement(true); back.setAccessibilityLabel("Alice: \(s). Opens settings.")
         panel.allowKey = false
@@ -139,13 +139,13 @@ final class Pill: NSObject, NSTextFieldDelegate {
         panel.invalidateShadow()
     }
     private func type() {
-        let size = NSSize(width: 640, height: 60), scr = NSScreen.current
+        let size = NSSize(width: 450, height: 44), scr = NSScreen.current
         token += 1
         panel.setFrame(NSRect(x: scr.frame.midX - size.width / 2, y: scr.underNotch - size.height, width: size.width, height: size.height), display: false)
         panel.alphaValue = 1; word.isHidden = true; field.isHidden = false; field.stringValue = ""
-        back.radius = 20; back.onClick = nil; back.setAccessibilityElement(false)
-        mark.look = .full; mark.frame = NSRect(x: 20, y: 15, width: 30, height: 30)
-        field.frame = NSRect(x: 64, y: 17, width: size.width - 88, height: 26)
+        back.radius = 14; back.onClick = nil; back.setAccessibilityElement(false)
+        mark.look = .full; mark.frame = NSRect(x: 14, y: 11, width: 22, height: 22)
+        field.frame = NSRect(x: 46, y: 12, width: size.width - 62, height: 20)
         panel.allowKey = true
         panel.makeKeyAndOrderFront(nil); panel.makeFirstResponder(field)
         (field.currentEditor() as? NSTextView)?.insertionPointColor = Style.clay
@@ -164,7 +164,7 @@ final class Pill: NSObject, NSTextFieldDelegate {
 /// Under the pill. Only for answers, questions, confirmations and longer problems.
 @MainActor
 final class Bubble: NSObject {
-    private let panel = KeyPanel(NSRect(x: 0, y: 0, width: 360, height: 80)), pad3: CGFloat = 20
+    private let panel = KeyPanel(NSRect(x: 0, y: 0, width: 360, height: 80)), pad3: CGFloat = 16
     private var onOK: (() -> Void)?, onCancel: (() -> Void)?
     private var hideWork: DispatchWorkItem?
     private(set) var text = ""
@@ -174,12 +174,12 @@ final class Bubble: NSObject {
         hideWork?.cancel()
         text = s; self.onOK = onOK; self.onCancel = onCancel
         if ok == nil { line(s, autoHide); return }
-        let w: CGFloat = 460, pad: CGFloat = pad3, btn: CGFloat = ok == nil ? 0 : 44, inset: CGFloat = pad3
-        let font = Style.serif(18), para = NSMutableParagraphStyle(); para.lineSpacing = 3
+        let w: CGFloat = 340, pad: CGFloat = pad3, btn: CGFloat = ok == nil ? 0 : 42, inset: CGFloat = pad3
+        let font = Style.serif(14.5), para = NSMutableParagraphStyle(); para.lineSpacing = 3
         let need = (s as NSString).boundingRect(with: NSSize(width: w - inset - pad, height: 1e5), options: [.usesLineFragmentOrigin, .usesFontLeading],
                                                 attributes: [.font: font, .paragraphStyle: para]).height.rounded(.up) + 4
         let th = min(need, 420), h = th + pad * 2 + btn
-        let v = Slab(.panel, 20, NSRect(x: 0, y: 0, width: w, height: h))
+        let v = Slab(.panel, 16, NSRect(x: 0, y: 0, width: w, height: h))
         let sv = NSScrollView(frame: NSRect(x: inset, y: pad + btn, width: w - inset - pad, height: th))
         sv.drawsBackground = false; sv.hasVerticalScroller = need > th
         let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: w - inset - pad, height: need))
@@ -200,19 +200,19 @@ final class Bubble: NSObject {
     /// An answer or a question: one line, just the words. Anything longer than the screen allows glides past.
     private func line(_ s: String, _ autoHide: Double?) {
         let one = s.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
-        let room = min(1200, NSScreen.current.frame.width - 160)
-        var size: CGFloat = 21, tw: CGFloat = 0
-        repeat { tw = (one as NSString).size(withAttributes: [.font: Style.serif(size)]).width.rounded(.up) + 4; size -= 1 } while tw > room && size >= 17
+        let room = min(900, NSScreen.current.frame.width - 160)
+        var size: CGFloat = 15, tw: CGFloat = 0
+        repeat { tw = (one as NSString).size(withAttributes: [.font: Style.serif(size)]).width.rounded(.up) + 4; size -= 1 } while tw > room && size >= 13
         size += 1
-        let shown = min(tw, room), w = shown + 52, h: CGFloat = 52
-        let v = Slab(.panel, h / 2, NSRect(x: 0, y: 0, width: w, height: h)), clip = NSView(frame: NSRect(x: 26, y: 0, width: shown, height: h))
+        let shown = min(tw, room), w = shown + 36, h: CGFloat = 37
+        let v = Slab(.panel, h / 2, NSRect(x: 0, y: 0, width: w, height: h)), clip = NSView(frame: NSRect(x: 18, y: 0, width: shown, height: h))
         clip.wantsLayer = true; clip.layer?.masksToBounds = true
         let t = NSTextField(labelWithString: one); t.font = Style.serif(size); t.textColor = Style.ink; t.lineBreakMode = .byClipping
         let th = t.intrinsicContentSize.height; t.frame = NSRect(x: 0, y: ((h - th) / 2).rounded(), width: tw + 4, height: th); clip.addSubview(t); v.addSubview(clip)
         panel.contentView = v; panel.hasShadow = true; panel.ignoresMouseEvents = true
         var stay = autoHide
         if tw > shown {
-            let glide = Double(tw - shown + 8) / 110
+            let glide = Double(tw - shown + 8) / 80
             t.wantsLayer = true
             if !Style.still { NSAnimationContext.runAnimationGroup { $0.duration = 0.01 } completionHandler: { [weak t] in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { NSAnimationContext.runAnimationGroup { $0.duration = glide; $0.timingFunction = CAMediaTimingFunction(name: .linear); t?.animator().setFrameOrigin(NSPoint(x: shown - tw - 4, y: t?.frame.minY ?? 0)) } }
@@ -224,7 +224,7 @@ final class Bubble: NSObject {
 
     private func place(_ w: CGFloat, _ h: CGFloat, _ s: String, _ autoHide: Double?) {
         let scr = NSScreen.current
-        panel.setFrame(NSRect(x: (scr.frame.midX - w / 2).rounded(), y: scr.underNotch - Pill.height - 10 - h, width: w, height: h), display: true)
+        panel.setFrame(NSRect(x: (scr.frame.midX - w / 2).rounded(), y: scr.underNotch - Pill.height - 7 - h, width: w, height: h), display: true)
         let fresh = !panel.isVisible
         token += 1
         if fresh { panel.appear() } else { panel.alphaValue = 1; panel.orderFrontRegardless() }
