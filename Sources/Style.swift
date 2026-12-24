@@ -70,13 +70,13 @@ class Slab: NSView {
     }
 }
 
-/// Alice's mark. While listening, a white line loops across the middle of the dot and grows with the voice.
-/// While thinking, the line curls up and spins. The motion runs in the window server only while it is on screen.
+/// Alice's mark. While listening, white bars on the dot jump with the voice, like a voice note.
+/// While thinking, a handwritten line loops across it. The motion runs in the window server only while it is on screen.
 final class Mark: NSView {
     enum Look { case full, listening, working, paused, off }
     var look = Look.full { didSet { if look != oldValue { needsDisplay = true; move() } } }
     /// How loud the voice is, 0 to 1.
-    var level: CGFloat = 0 { didSet { if look == .listening, abs(level - oldValue) > 0.02 { grow() } } }
+    var level: CGFloat = 0 { didSet { if look == .listening, level > 0 || oldValue > 0 { grow() } } }
     private let dot = CALayer(), edge = CAShapeLayer(), pen = CAShapeLayer()
 
     override init(frame: NSRect) {
@@ -91,6 +91,16 @@ final class Mark: NSView {
     private var step: CGFloat { square.width * 0.4 }        // from one loop to the next
     private var weight: CGFloat { max(1.4, square.width * 0.075) }
 
+    /// Five volume bars. `shake` gives each bar its own height, so they never move as one.
+    private func bars(_ level: CGFloat, _ shake: [CGFloat]) -> CGPath {
+        let p = CGMutablePath(), s = square.width, shape: [CGFloat] = [0.5, 0.8, 1, 0.72, 0.45]
+        for i in 0..<5 {
+            let x = square.midX + s * 0.01 + CGFloat(i - 2) * s * 0.13, h = s * (0.03 + 0.25 * min(1, max(0, level)) * shape[i] * shake[i])
+            p.move(to: CGPoint(x: x, y: square.midY - h)); p.addLine(to: CGPoint(x: x, y: square.midY + h))
+        }
+        return p
+    }
+    private static let even: [CGFloat] = [1, 1, 1, 1, 1]
     /// Handwritten loops, a little slanted, one step wider than the dot on each side so they can flow without a seam.
     private func loops(_ level: CGFloat) -> CGPath {
         let p = CGMutablePath(), k = step / (2 * .pi), size = square.width * (0.135 + 0.115 * min(1, max(0, level))), n = 5
@@ -101,13 +111,6 @@ final class Mark: NSView {
         }
         return p
     }
-    /// The same line curled up into a swirl, centered on zero so it can spin.
-    private var knot: CGPath {
-        let p = CGMutablePath(), s = square.width
-        for i in 0...90 { let f = CGFloat(i) / 90, t = f * 3.5 * .pi, r = s * (0.03 + 0.29 * f), q = CGPoint(x: r * cos(t), y: r * sin(t)); if i == 0 { p.move(to: q) } else { p.addLine(to: q) } }
-        return p
-    }
-
     override func draw(_ r: NSRect) {
         func fill(_ c: NSColor) { c.setFill(); NSBezierPath(cgPath: Style.blob(square)).fill() }
         func write(_ path: CGPath, _ w: CGFloat) { let p = NSBezierPath(cgPath: path); p.lineWidth = w; p.lineCapStyle = .round; p.lineJoinStyle = .round; Style.white.setStroke(); p.stroke() }
@@ -118,11 +121,11 @@ final class Mark: NSView {
         let still = Style.still
         #endif
         switch look {
-        case .listening: fill(Style.clay); if still { inside(loops(level)) }
+        case .listening: fill(Style.clay); if still { inside(bars(max(0.12, level), Self.even)) }
         case .working:
             fill(Style.clay)
-            if still { var t = CGAffineTransform(translationX: square.midX, y: square.midY); inside(knot.copy(using: &t)!) }
-        case .paused: fill(Style.off); inside(loops(0))
+            if still { inside(loops(0.55)) }
+        case .paused: fill(Style.off); inside(loops(0.55))
         case .full, .off:
             fill(look == .full ? Style.clay : Style.off)
             // A white A. On dark it runs past the shape; on light it stays inside, where it can be seen.
@@ -135,9 +138,9 @@ final class Mark: NSView {
     override func layout() { super.layout(); if look == .working || look == .listening { move() } }
 
     private func grow() {
-        let to = loops(level)
         guard !dot.isHidden else { return }
-        let a = CABasicAnimation(keyPath: "path"); a.fromValue = pen.presentation()?.path ?? pen.path; a.toValue = to; a.duration = 0.16; a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        let to = bars(max(0.12, level), level > 0 ? (0..<5).map { _ in CGFloat.random(in: 0.55...1.15) } : Self.even)
+        let a = CABasicAnimation(keyPath: "path"); a.fromValue = pen.presentation()?.path ?? pen.path; a.toValue = to; a.duration = 0.13; a.timingFunction = CAMediaTimingFunction(name: .easeOut)
         CATransaction.begin(); CATransaction.setDisableActions(true); pen.path = to; pen.add(a, forKey: "voice"); CATransaction.commit()
     }
 
@@ -149,12 +152,14 @@ final class Mark: NSView {
         dot.isHidden = false; dot.frame = bounds; edge.frame = bounds; edge.path = Style.blob(square); pen.lineWidth = weight
         dot.contentsScale = window?.backingScaleFactor ?? 2; pen.contentsScale = dot.contentsScale
         let a: CABasicAnimation
-        if look == .listening {
-            pen.path = loops(level); pen.position = .zero
-            a = CABasicAnimation(keyPath: "position.x"); a.fromValue = 0; a.toValue = -step; a.duration = 0.85
+        pen.position = .zero
+        if look == .listening {     // a slow, small ripple while it is quiet
+            pen.path = bars(0.12, Self.even)
+            a = CABasicAnimation(keyPath: "path"); a.fromValue = bars(0.12, [0.6, 1.5, 0.7, 1.6, 0.7]); a.toValue = bars(0.12, [1.7, 0.7, 1.5, 0.7, 1.8]); a.duration = 0.9; a.autoreverses = true
+            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         } else {
-            pen.path = knot; pen.position = CGPoint(x: square.midX, y: square.midY)
-            a = CABasicAnimation(keyPath: "transform.rotation.z"); a.fromValue = 0; a.toValue = 2 * CGFloat.pi; a.duration = 1.2
+            pen.path = loops(0.55)
+            a = CABasicAnimation(keyPath: "position.x"); a.fromValue = 0; a.toValue = -step; a.duration = 0.85
         }
         a.repeatCount = .infinity; a.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 60, preferred: 30)
         pen.add(a, forKey: "flow")

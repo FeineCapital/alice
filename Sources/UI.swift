@@ -53,7 +53,7 @@ final class Notch {
     }
 }
 
-/// A small paper pill under the camera. A white line loops on the dot while listening, spins while thinking, and rests in grey when paused.
+/// A small paper pill under the camera. White bars follow the voice while listening, a line loops while thinking, and it rests in grey when paused.
 @MainActor
 final class Pill: NSObject, NSTextFieldDelegate {
     enum Look { case listening, working, paused, typing }
