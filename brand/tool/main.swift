@@ -25,9 +25,9 @@ extension Art {
         logo(x + 17 * k, top + 26 * k, 26 * k, t); text(say, x + 58 * k, top + 45 * k, 18 * k, .serif, t.ink)
     }
     /// Name and line on the left, a conversation on the orange shape on the right.
-    func hero(_ t: Theme, x0: Double, x1: Double, y0: Double, y1: Double, line: String = "Control your Mac\nwith your voice.") {
-        let H = y1 - y0, W = x1 - x0, mid = (y0 + y1) / 2, wh = H * 0.27
-        word(x0, mid - H * 0.3, wh, t.ink); block(line, x0 + H * 0.01, mid + H * 0.17, H * 0.088, .serif, t.soft, fit: W * 0.5, gap: 1.3)
+    func hero(_ t: Theme, x0: Double, x1: Double, y0: Double, y1: Double, line: String = "Control your Mac with your voice.") {
+        let H = y1 - y0, mid = (y0 + y1) / 2, wh = H * 0.27
+        word(x0, mid - H * 0.3, wh, t.ink); text(line, x0 + H * 0.01, mid + H * 0.17, H * 0.088, .serif, t.ink); text("Powered by Claude", x0 + H * 0.012, mid + H * 0.285, H * 0.058, .sans, t.soft)
         let s = H * 1.02, bx = x1 - s * 0.98, k = H / 330
         fill(Shape.curve(Shape.blob, bx, mid - s / 2, s, close: true), Ink.clay)
         chat(bx + s * 0.5 - 180 * k * 1.0, mid - 66 * k, k, t, ask: "What\u{2019}s the weather?", say: "It\u{2019}s 77\u{B0} and clear in Miami.")
@@ -119,6 +119,41 @@ for (i, s) in [("1", "Download it", "Free for Macs with an Apple chip. Drag it t
 }
 how.text("github.com/FeineCapital/alice", 104, 812, 26, .sansBold, t.ink); let pw = Art.width("Powered by Claude", 26, .sansBold); how.text("Powered by Claude", 1496 - pw, 812, 26, .sansBold, t.soft)
 save(how, "banners/x-post-how")
+
+// The install thread: one picture per reply
+func step(_ file: String, _ n: String, _ title: String, _ foot: String, _ cards: [(String, String)]) {
+    let a = Art(1600, 900), t = Theme.night; a.ground(t); a.lockup(104, 84, 84, t)
+    let c = "Step \(n) of 3"; a.text(c, 1496 - Art.width(c, 26, .sansBold), 138, 26, .sansBold, t.soft)
+    a.text(title, 104, 312, 70, .serifBold, t.ink)
+    let w = (1392.0 - Double(cards.count - 1) * 30) / Double(cards.count)
+    for (i, k) in cards.enumerated() {
+        let x = 104 + Double(i) * (w + 30)
+        a.rect(x, 390, w, 316, 24, t.card); a.frame(x, 390, w, 316, 24, t.edge, 1.5)
+        a.fill(Shape.curve(Shape.blob, x + 28, 418, 62, close: true), Ink.clay); a.text(String(i + 1), x + 58, 459, 28, .sansBold, Ink.white, center: true)
+        let y = a.block(k.0, x + 34, 540, 32, .serifBold, t.ink, fit: w - 60, gap: 1.2); a.block(k.1, x + 34, y + 8, 23, .sans, t.soft, fit: w - 64, gap: 1.42)
+    }
+    a.text(foot, 104, 812, 26, .sansBold, t.ink)
+    save(a, "banners/" + file)
+}
+step("x-thread-1-download", "1", "Download Alice", "github.com/FeineCapital/alice", [
+    ("Drag it over", "Open the download and drag Alice onto Applications."),
+    ("Open it once", "Your Mac blocks it the first time. Click Done."),
+    ("Click Open Anyway", "It\u{2019}s in System Settings, under Privacy & Security, near the bottom.")])
+step("x-thread-2-setup", "2", "Set it up", "Alice walks you through all of it.", [
+    ("Add your Claude key", "Get one at platform.claude.com. It stays in your Mac\u{2019}s Keychain."),
+    ("Allow three things", "Microphone, speech and Accessibility, so Alice can hear you and click for you."),
+    ("Turn on Chrome", "One menu option lets Alice work inside web pages.")])
+do {
+    let a = Art(1600, 900), t = Theme.night; a.ground(t); a.lockup(104, 84, 84, t)
+    let c = "Step 3 of 3"; a.text(c, 1496 - Art.width(c, 26, .sansBold), 138, 26, .sansBold, t.soft)
+    a.text("Say \u{201C}Alice\u{201D}", 104, 312, 70, .serifBold, t.ink)
+    a.block("Then keep talking. You only say the name once.", 104, 378, 30, .sans, t.soft, fit: 520, gap: 1.42)
+    a.block("Say \u{201C}turn off\u{201D} and the mic shuts off. Control+J brings Alice back.", 104, 560, 26, .sans, t.soft, fit: 500, gap: 1.45)
+    a.text("Powered by Claude", 104, 812, 26, .sansBold, t.ink)
+    a.fill(Shape.curve(Shape.blob, 800, 180, 640, close: true), Ink.clay)
+    for (i, l) in ["Alice, open YouTube and play Hey Jude", "What\u{2019}s the weather tomorrow?", "Open Gmail", "Tell the chat I\u{2019}m on my way", "Turn it up"].enumerated() { a.said(l, right: 1496, 262 + Double(i) * 94, 1.5, t) }
+    save(a, "banners/x-thread-3-talk")
+}
 
 // Templates
 for (n, z) in sizes { for (m, t) in [("dark", Theme.night), ("light", .day)] { let a = Art(z.0, z.1); a.poster(t, "Your headline goes here", "One short line about what\u{2019}s new."); save(a, "templates/\(n)-\(m)") } }
