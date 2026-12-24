@@ -76,7 +76,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         buildMenu()
         setHotkey()
         pill.onSubmit = { [weak self] in self?.heard($0) }
-        bubble.brief = { [weak self] in self?.pill.say($0) }
         pill.onClick = { [weak self] in self?.dash.show() }
         pill.onEsc = { [weak self] in self?.esc() }
         ear.onLive = { [weak self] in self?.spoken($0, $1, stable: $2) }
@@ -363,7 +362,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Saves a report for every failure and offers a fix when code could be the cause.
     func caught(_ problem: String, _ sentence: String) -> String {
         Bugs.save(problem, sentence: sentence)
-        return Bugs.isSetup(problem) || !Fixer.canFix ? problem : problem + "\n\nSay \u{201C}fix it\u{201D}."
+        return Bugs.isSetup(problem) || !Fixer.canFix ? problem : problem + " Say \u{201C}fix it\u{201D}."
     }
     var sentence: String { current?.text ?? "" }
 

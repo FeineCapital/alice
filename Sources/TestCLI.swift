@@ -33,7 +33,7 @@ import AppKit
         f("what's the weather", "weather now"); f("what's the weather right now", "weather now"); f("what's the weather in miami tomorrow", "weather miami tomorrow"); f("what's the weather like tomorrow in new york", "weather new york tomorrow"); f("how hot is it outside", "weather now"); f("weather this week", "weather week"); f("is it going to rain today", "weather now"); f("what's the forecast for the week", "weather week")
         f("how much battery do I have", "mac_info battery"); f("what time is it", "mac_info time"); f("what day is it", "mac_info date"); f("what's the time in tokyo", "claude"); f("who won the game last night", "claude"); f("i live in atlanta georgia", "my_city atlanta georgia"); f("what's the weather in my area", "weather now")
         live("what's the weather and open youtube", 2, "")
-        ok(Brain.answer([["type": "text", "text": "Let me look."], ["type": "server_tool_use", "id": "a"], ["type": "web_search_tool_result", "tool_use_id": "a"], ["type": "text", "text": "They won "], ["type": "text", "text": "24 to 10.", "citations": [["url": "https://www.espn.com/x"]]]]) == "They won 24 to 10.\n\nFrom espn.com", "search answer")
+        ok(Brain.answer([["type": "text", "text": "Let me look."], ["type": "server_tool_use", "id": "a"], ["type": "web_search_tool_result", "tool_use_id": "a"], ["type": "text", "text": "They won "], ["type": "text", "text": "24 to 10.", "citations": [["url": "https://www.espn.com/x"]]]]) == "They won 24 to 10. (espn.com)", "search answer")
         ok(Brain.answer([["type": "text", "text": "Ok."]]) == nil && Brain.answer([["type": "text", "text": "Okay so it's Friday."]]) != nil && Brain.unfinishedSearch([["type": "server_tool_use", "id": "a"]]), "answer text")
         f("turn off the music", "site pause media"); ok(Live.offs.contains("turn off") && !Live.goodbyes.contains("turn off") && !Live.offs.contains("turn off the music"), "turn off phrases")
         ok(abs(Spend.cost("claude-opus-5-6", ["input_tokens": 1000, "output_tokens": 500, "cache_read_input_tokens": 10000, "server_tool_use": ["web_search_requests": 1]]) - 0.026) < 1e-9, "cost")
@@ -156,8 +156,10 @@ import AppKit
             c.pill.show(.listening); c.bubble.show("Send to Sam (+1 555 0100)\n\nRunning ten minutes late, see you soon.", ok: "Send")
             let looks: [Pill.Look] = [.listening, .working, .paused, .typing]
             for (i, l) in looks.enumerated() { c.pill.show(l); snap(c.pill.view, "\(a[1])/pill\(i).png") }
-            for (i, t) in ["Mic off", "Volume 40", "Timer set", "82% and charging."].enumerated() { c.pill.show(.listening); c.pill.say(t, off: i == 0); snap(c.pill.view, "\(a[1])/say\(i).png") }
-            snap(c.bubble.view!, "\(a[1])/bubble.png"); exit(0)
+            for (i, t) in ["Mic off", "Volume 40", "Timer set"].enumerated() { c.pill.show(.listening); c.pill.say(t, off: i == 0); snap(c.pill.view, "\(a[1])/say\(i).png") }
+            snap(c.bubble.view!, "\(a[1])/bubble.png")
+            for (i, t) in ["82% and charging.", "It\u{2019}s 77\u{B0} and clear in Miami. High 81\u{B0}, low 67\u{B0}, 31% rain.", "What city are you in?"].enumerated() { c.bubble.fail(t); snap(c.bubble.view!, "\(a[1])/ans\(i).png") }
+            exit(0)
         default: print("usage"); exit(1)
         }
     }

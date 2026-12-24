@@ -89,16 +89,16 @@ enum Answers {
         guard let c = j["current"] as? [String: Any], let d = j["daily"] as? [String: Any], let days = d["time"] as? [String], days.count > 1 else { throw Failure("The weather service sent something I couldn't read.") }
         func n(_ v: Any?) -> Int { Int(((v as? NSNumber)?.doubleValue ?? 0).rounded()) }
         func at(_ k: String, _ i: Int) -> Int { let a = d[k] as? [Any] ?? []; return i < a.count ? n(a[i]) : 0 }
-        func line(_ i: Int) -> String { "high \(at("temperature_2m_max", i))°, low \(at("temperature_2m_min", i))°, \(at("precipitation_probability_max", i))% chance of \(sky(at("weather_code", i)) == "snowy" ? "snow" : "rain")" }
+        func line(_ i: Int) -> String { "high \(at("temperature_2m_max", i))°, low \(at("temperature_2m_min", i))°, \(at("precipitation_probability_max", i))% \(sky(at("weather_code", i)) == "snowy" ? "snow" : "rain")" }
         switch day {
-        case "tomorrow": return "Tomorrow in \(p.label): \(sky(at("weather_code", 1))), \(line(1))."
+        case "tomorrow": return "Tomorrow in \(p.name): \(sky(at("weather_code", 1))), \(line(1))."
         case "week":
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
             let o = DateFormatter(); o.dateFormat = "EEE"
-            return "This week in \(p.label):\n" + days.indices.map { i in "\(i == 0 ? "Today" : f.date(from: days[i]).map(o.string) ?? days[i]): \(sky(at("weather_code", i))), \(at("temperature_2m_max", i))° / \(at("temperature_2m_min", i))°, \(at("precipitation_probability_max", i))% rain" }.joined(separator: "\n")
+            return "\(p.name): " + days.indices.map { i in "\(i == 0 ? "Today" : f.date(from: days[i]).map(o.string) ?? days[i]): \(at("temperature_2m_max", i))° \(sky(at("weather_code", i)))" }.joined(separator: ", ")
         default:
             let t = n(c["temperature_2m"]), feels = n(c["apparent_temperature"])
-            return "It's \(t)° and \(sky(n(c["weather_code"]))) in \(p.label)\(abs(t - feels) > 2 ? ", feels like \(feels)°" : ""). Today: \(line(0))."
+            return "It's \(t)° and \(sky(n(c["weather_code"]))) in \(p.name)\(abs(t - feels) > 4 ? ", feels like \(feels)°" : ""). H\(line(0).dropFirst())."
         }
     }
 

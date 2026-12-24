@@ -76,7 +76,8 @@ final class Mark: NSView {
     enum Look { case full, listening, working, paused, off }
     var look = Look.full { didSet { if look != oldValue { needsDisplay = true; move() } } }
     /// How loud the voice is, 0 to 1.
-    var level: CGFloat = 0 { didSet { if look == .listening, level > 0 || oldValue > 0 { grow() } } }
+    var level: CGFloat = 0
+    private var link: CADisplayLink?, voice: CGFloat = 0, clock: CGFloat = 0, last: CFTimeInterval = 0
     private let dot = CALayer(), edge = CAShapeLayer(), pen = CAShapeLayer()
 
     override init(frame: NSRect) {
@@ -95,7 +96,7 @@ final class Mark: NSView {
     private func bars(_ level: CGFloat, _ shake: [CGFloat]) -> CGPath {
         let p = CGMutablePath(), s = square.width, shape: [CGFloat] = [0.5, 0.8, 1, 0.72, 0.45]
         for i in 0..<5 {
-            let x = square.midX + s * 0.01 + CGFloat(i - 2) * s * 0.13, h = s * (0.03 + 0.25 * min(1, max(0, level)) * shape[i] * shake[i])
+            let x = square.midX + s * 0.01 + CGFloat(i - 2) * s * 0.13, h = s * (0.03 + 0.25 * min(1.1, max(0, level)) * shape[i] * shake[i])
             p.move(to: CGPoint(x: x, y: square.midY - h)); p.addLine(to: CGPoint(x: x, y: square.midY + h))
         }
         return p
@@ -137,32 +138,39 @@ final class Mark: NSView {
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); move() }
     override func layout() { super.layout(); if look == .working || look == .listening { move() } }
 
-    private func grow() {
-        guard !dot.isHidden else { return }
-        let to = bars(max(0.12, level), level > 0 ? (0..<5).map { _ in CGFloat.random(in: 0.55...1.15) } : Self.even)
-        let a = CABasicAnimation(keyPath: "path"); a.fromValue = pen.presentation()?.path ?? pen.path; a.toValue = to; a.duration = 0.13; a.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        CATransaction.begin(); CATransaction.setDisableActions(true); pen.path = to; pen.add(a, forKey: "voice"); CATransaction.commit()
+    /// Every frame the bars ease toward the voice while two slow waves travel through them, so they rise and fall like water.
+    @objc private func flow(_ l: CADisplayLink) {
+        let dt = CGFloat(min(0.05, max(0.001, l.timestamp - last))); last = l.timestamp
+        voice += (level - voice) * (1 - exp(-dt * (level > voice ? 14 : 4.5)))      // quick to rise, slow to settle
+        clock += dt * (1 + voice * 1.1)
+        let wave = (0..<5).map { i -> CGFloat in
+            let x = CGFloat(i), a = 0.5 + 0.5 * sin(clock * 5.2 - x * 0.95), b = 0.5 + 0.5 * sin(clock * 3.1 + x * 1.35)
+            return 0.3 + 0.48 * a + 0.32 * b
+        }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        pen.path = bars(0.16 + 0.9 * voice, wave)
+        CATransaction.commit()
     }
 
     private func move() {
         #if !TESTCLI
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
         pen.removeAllAnimations(); dot.isHidden = true
+        link?.invalidate(); link = nil
         guard window != nil, !Style.still, bounds.width > 0, look == .listening || look == .working else { return }
         dot.isHidden = false; dot.frame = bounds; edge.frame = bounds; edge.path = Style.blob(square); pen.lineWidth = weight
         dot.contentsScale = window?.backingScaleFactor ?? 2; pen.contentsScale = dot.contentsScale
-        let a: CABasicAnimation
         pen.position = .zero
-        if look == .listening {     // a slow, small ripple while it is quiet
-            pen.path = bars(0.12, Self.even)
-            a = CABasicAnimation(keyPath: "path"); a.fromValue = bars(0.12, [0.6, 1.5, 0.7, 1.6, 0.7]); a.toValue = bars(0.12, [1.7, 0.7, 1.5, 0.7, 1.8]); a.duration = 0.9; a.autoreverses = true
-            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        if look == .listening {
+            pen.path = bars(0.16, Self.even); last = CACurrentMediaTime()
+            let l = displayLink(target: self, selector: #selector(flow(_:)))
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60); l.add(to: .main, forMode: .common); link = l
         } else {
             pen.path = loops(0.55)
-            a = CABasicAnimation(keyPath: "position.x"); a.fromValue = 0; a.toValue = -step; a.duration = 0.85
+            let a = CABasicAnimation(keyPath: "position.x"); a.fromValue = 0; a.toValue = -step; a.duration = 1.0
+            a.repeatCount = .infinity; a.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            pen.add(a, forKey: "flow")
         }
-        a.repeatCount = .infinity; a.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 60, preferred: 30)
-        pen.add(a, forKey: "flow")
         #endif
     }
 }

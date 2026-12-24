@@ -151,8 +151,7 @@ final class Welcome: NSObject, NSWindowDelegate {
         v.addSubview(Slab(.card, 17, NSRect(x: w - 44 - sw, y: top, width: sw, height: 34))); label(v, said, Style.sans(13.5), Style.ink, NSRect(x: w - 44 - sw, y: top + 8, width: sw, height: 18), .center)
         if let answer {
             let b = Slab(.panel, 14, NSRect(x: 44, y: top + 46, width: 300, height: bh)); v.addSubview(b)
-            v.addSubview(Mark(frame: NSRect(x: 58, y: top + 46 + 16, width: 20, height: 20)))
-            label(v, answer, Style.serif(15), Style.ink, NSRect(x: 88, y: top + 46 + 15, width: 246, height: bh - 24))
+            label(v, answer, Style.serif(15), Style.ink, NSRect(x: 62, y: top + 46 + 15, width: 270, height: bh - 24))
             if let button { let k = Chip(button, nil, #selector(goOn)); k.filled = true; k.isEnabled = false; k.setAccessibilityElement(false); k.frame = NSRect(x: 44 + 300 - 12 + Chip.inset - k.fit, y: top + 46 + bh - 12 + Chip.inset - Chip.height, width: k.fit, height: Chip.height); v.addSubview(k) }
         } else {
             let tw = ("Thinking" as NSString).size(withAttributes: [.font: Style.sans(12.5, .medium)]).width.rounded(.up), pw = 55 + tw, x = ((w - pw) / 2).rounded()

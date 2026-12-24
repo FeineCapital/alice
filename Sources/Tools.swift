@@ -53,7 +53,7 @@ final class Tools {
         case "weather":
             if !s("city").isEmpty { return try await Answers.weather(try await Answers.place(s("city")), day: s("day")) }
             if Answers.home == nil {
-                guard let r = await ui.ask("What city are you in? I'll remember it."), !r.isEmpty else { return "The user didn't answer. Stop here." }
+                guard let r = await ui.ask("What city are you in?"), !r.isEmpty else { return "The user didn't answer. Stop here." }
                 let said = r.replacingOccurrences(of: "^(?:i'm in|i live in|i am in|it's|in) ", with: "", options: [.regularExpression, .caseInsensitive]).trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
                 Answers.home = try await Answers.place(said)
             }
