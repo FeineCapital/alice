@@ -16,8 +16,8 @@ final class Tools {
     private func confirm(_ verb: String, to: String, text: String) async throws -> String? {
         let head = verb.lowercased() == "send" ? "Send to \(to)" : "\(verb): \(to)"
         switch await ui.confirm(text.isEmpty ? head : "\(head)\n\n\(text)", ok: verb.count > 12 ? "Send" : verb) {
-        case .approved: Log.action("approved: \(verb) to \(to)"); return nil
-        case .cancelled: Log.action("cancelled: \(verb) to \(to)"); return "The user cancelled. Nothing was sent. Stop here."
+        case .approved: Log.action("approved: \(verb) to \(to)"); if verb == "Send" { ui.pill.say("Sending") }; return nil
+        case .cancelled: Log.action("cancelled: \(verb) to \(to)"); if !Task.isCancelled { ui.pill.say("Cancelled") }; return "The user cancelled. Nothing was sent. Stop here."
         case .edit(let s): return "Not sent. The user said: \(s)"
         }
     }
@@ -41,10 +41,11 @@ final class Tools {
             if let m = a["mute"] as? Bool { try Mac.mute(m) }
             else if let l = n("level") { try Mac.setVolume(l) }
             else if let d = n("delta") { try Mac.setVolume((Mac.volume() ?? 50) + d) }
+            let v = Mac.volume() ?? 0; ui.pill.say(a["mute"] as? Bool == true || v == 0 ? "Muted" : "Volume \(v)")
             return "Done."
         case "timer":
             guard let m = (a["minutes"] as? NSNumber)?.doubleValue, m > 0, m <= 1440 else { throw Failure("Timers can be up to 24 hours.") }
-            timer(m * 60, s("label")); return "Timer started."
+            timer(m * 60, s("label")); ui.pill.say("Timer set"); return "Timer started."
         case "mac_info": return try Answers.mac(s("what"))
         case "my_city":
             let p = try await Answers.place(s("city")); Answers.home = p
@@ -57,7 +58,7 @@ final class Tools {
                 Answers.home = try await Answers.place(said)
             }
             return try await Answers.weather(Answers.home!, day: s("day"))
-        case "note": try await Mac.note(s("text")); return "Saved."
+        case "note": try await Mac.note(s("text")); ui.pill.say("Note saved"); return "Saved."
         case "messages": return try await messages(s("action"), s("person"), s("text"))
         case "app_read":
             let ax = ax, app = s("app"); return try await off { try ax.read(app.isEmpty ? nil : app) }
@@ -297,7 +298,7 @@ final class Tools {
         t.schedule(deadline: .now() + secs, leeway: .milliseconds(200))
         t.setEventHandler { [weak self] in MainActor.assumeIsolated {
             for i in 0..<3 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 1.2) { NSSound(named: "Glass")?.play() } }
-            self?.ui.bubble.show(label.isEmpty ? "Time's up." : "\(label): time's up.", autoHide: 15)
+            self?.ui.bubble.show(label.isEmpty ? "Time's up" : "\(label): time's up.", autoHide: 15)
             self?.timers.removeAll { $0 === t }
         } }
         timers.append(t); t.resume()

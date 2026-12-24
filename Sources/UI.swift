@@ -53,59 +53,104 @@ final class Notch {
     }
 }
 
-/// A small paper pill under the camera. White bars follow the voice while listening, a line loops while thinking, and it rests in grey when paused.
+extension NSScreen {
+    /// The screen in use, and the y just under its notch or menu bar.
+    static var current: NSScreen { screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? main ?? screens[0] }
+    var underNotch: CGFloat { frame.maxY - (safeAreaInsets.top > 0 ? safeAreaInsets.top : frame.maxY - visibleFrame.maxY) - 4 }
+}
+
+/// A small pill under the notch: one word, then the dot. White bars follow the voice while listening, a line loops while thinking.
+/// Short notices such as "Mic off" show here for a moment too.
 @MainActor
 final class Pill: NSObject, NSTextFieldDelegate {
     enum Look { case listening, working, paused, typing }
-    private let panel = KeyPanel(NSRect(x: 0, y: 0, width: 64, height: 26))
-    private let back = ClickView(), mark = Mark(), well = Slab(.well, 8), field = NSTextField()
+    static let height: CGFloat = 28
+    private let panel = KeyPanel(NSRect(x: 0, y: 0, width: 110, height: 28))
+    private let back = ClickView(), mark = Mark(), word = NSTextField(labelWithString: ""), field = NSTextField()
+    private var base: Look?, notice: DispatchWorkItem?, token = 0
     var onSubmit: ((String) -> Void)?, onEsc: (() -> Void)?, onClick: (() -> Void)?
     var view: NSView { back }
 
     override init() {
         super.init()
-        panel.contentView = back
-        back.setAccessibilityElement(true); back.setAccessibilityRole(.button); back.setAccessibilityLabel("Alice settings")
-        panel.hasShadow = true
-        back.kind = .panel
-        back.addSubview(well); back.addSubview(mark)
+        panel.contentView = back; panel.hasShadow = true
+        back.setAccessibilityRole(.button); back.kind = .panel
+        word.font = Style.sans(12.5, .medium); word.textColor = Style.ink; word.setAccessibilityElement(false)
         field.isBordered = false; field.drawsBackground = false; field.focusRingType = .none
         field.textColor = Style.ink; field.font = Style.sans(14)
         field.cell?.usesSingleLineMode = true; field.cell?.isScrollable = true
         field.delegate = self
-        back.addSubview(field)
+        for v in [word, mark, field] { back.addSubview(v) }
     }
 
     func show(_ look: Look) {
-        let typing = look == .typing
-        let size = typing ? NSSize(width: 420, height: 44) : NSSize(width: 64, height: 26)
-        let scr = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }) ?? NSScreen.main ?? NSScreen.screens[0]
-        let top = scr.safeAreaInsets.top > 0 ? scr.safeAreaInsets.top : scr.frame.maxY - scr.visibleFrame.maxY
-        panel.setFrame(NSRect(x: scr.frame.midX - size.width / 2, y: scr.frame.maxY - top - size.height - 4,
-                              width: size.width, height: size.height), display: false)
-        back.radius = typing ? 14 : size.height / 2
-        mark.look = typing ? .full : look == .working ? .working : look == .paused ? .paused : .listening
-        mark.frame = typing ? NSRect(x: 14, y: 12, width: 20, height: 20) : NSRect(x: 22, y: 3, width: 20, height: 20)
-        field.isHidden = !typing; well.isHidden = !typing
-        panel.allowKey = typing
-        back.onClick = typing ? nil : { [weak self] in self?.onClick?() }
-        back.setAccessibilityElement(!typing)
-        if typing {
-            field.stringValue = ""
-            well.frame = .zero
-            field.frame = NSRect(x: 44, y: 13, width: size.width - 60, height: 19)
-            panel.makeKeyAndOrderFront(nil)
-            panel.makeFirstResponder(field)
-            (field.currentEditor() as? NSTextView)?.insertionPointColor = Style.clay
-        } else {
-            if panel.isKeyWindow { panel.orderOut(nil) }   // gives keyboard focus back to the app underneath
-            if panel.isVisible { panel.orderFrontRegardless() } else { panel.appear() }
+        base = look
+        if look == .typing { notice?.cancel(); notice = nil; type(); return }
+        if notice == nil { draw(look) }     // a notice finishes first, then this shows
+    }
+    func hide() {
+        base = nil; field.stringValue = ""; mark.level = 0
+        if notice == nil { token += 1; panel.orderOut(nil) }
+    }
+    /// A few words, for a moment. Then whatever was there comes back.
+    func say(_ s: String, off: Bool = false) {
+        #if TESTCLI
+        print("PILL", s)
+        #endif
+        guard base != .typing else { return }
+        notice?.cancel()
+        place(s, off ? .off : .full)
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.notice = nil
+            if let b = self.base { self.draw(b); return }
+            self.token += 1; let t = self.token
+            self.panel.fade { [weak self] in if let s = self, s.token == t { s.panel.orderOut(nil) } }
         }
+        notice = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6 + Double(s.count) / 14, execute: w)
+    }
+    func hear(_ level: CGFloat) { mark.level = level }
+
+    private func draw(_ look: Look) {
+        switch look {
+        case .listening: place("Listening", .listening)
+        case .working: place("Thinking", .working)
+        case .paused: place("Paused", .paused)
+        case .typing: break
+        }
+    }
+    /// The word, then the dot, both centered on the pill's height.
+    private func place(_ s: String, _ look: Mark.Look) {
+        let h = Self.height, tw = (s as NSString).size(withAttributes: [.font: word.font!]).width.rounded(.up)
+        let w = 14 + tw + 9 + 20 + 12, scr = NSScreen.current
+        let r = NSRect(x: (scr.frame.midX - w / 2).rounded(), y: scr.underNotch - h, width: w, height: h)
+        token += 1
+        word.stringValue = s; word.isHidden = false; field.isHidden = true
+        word.frame = NSRect(x: 12, y: 6, width: tw + 6, height: 16); mark.look = look; mark.frame = NSRect(x: w - 32, y: 4, width: 20, height: 20)
+        back.radius = h / 2; back.onClick = { [weak self] in self?.onClick?() }
+        back.setAccessibilityElement(true); back.setAccessibilityLabel("Alice: \(s). Opens settings.")
+        panel.allowKey = false
+        if panel.isKeyWindow { panel.orderOut(nil) }   // gives keyboard focus back to the app underneath
+        if panel.isVisible {
+            NSAnimationContext.runAnimationGroup { $0.duration = 0; panel.animator().alphaValue = 1 }
+            panel.setFrame(r, display: true); panel.orderFrontRegardless()
+        } else { panel.setFrame(r, display: false); panel.appear() }
         panel.invalidateShadow()
     }
-
-    func hide() { panel.orderOut(nil); field.stringValue = ""; mark.level = 0 }
-    func hear(_ level: CGFloat) { mark.level = level }
+    private func type() {
+        let size = NSSize(width: 420, height: 44), scr = NSScreen.current
+        token += 1
+        panel.setFrame(NSRect(x: scr.frame.midX - size.width / 2, y: scr.underNotch - size.height, width: size.width, height: size.height), display: false)
+        panel.alphaValue = 1; word.isHidden = true; field.isHidden = false; field.stringValue = ""
+        back.radius = 14; back.onClick = nil; back.setAccessibilityElement(false)
+        mark.look = .full; mark.frame = NSRect(x: 14, y: 12, width: 20, height: 20)
+        field.frame = NSRect(x: 44, y: 13, width: size.width - 60, height: 19)
+        panel.allowKey = true
+        panel.makeKeyAndOrderFront(nil); panel.makeFirstResponder(field)
+        (field.currentEditor() as? NSTextView)?.insertionPointColor = Style.clay
+        panel.invalidateShadow()
+    }
 
     func control(_ c: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         if sel == #selector(NSResponder.cancelOperation(_:)) { onEsc?(); return true }
@@ -116,7 +161,7 @@ final class Pill: NSObject, NSTextFieldDelegate {
     }
 }
 
-/// Top left bubble. Only for questions, confirmations and failures.
+/// Under the pill. Only for answers, questions, confirmations and longer problems.
 @MainActor
 final class Bubble: NSObject {
     private let panel = KeyPanel(NSRect(x: 0, y: 0, width: 360, height: 80)), pad3: CGFloat = 16, mark = Mark()
@@ -149,8 +194,8 @@ final class Bubble: NSObject {
         }
         panel.contentView = v; panel.hasShadow = true
         panel.ignoresMouseEvents = ok == nil && need <= th
-        let scr = NSScreen.main ?? NSScreen.screens[0]
-        panel.setFrame(NSRect(x: scr.visibleFrame.minX + 12, y: scr.visibleFrame.maxY - h - 8, width: w, height: h), display: true)
+        let scr = NSScreen.current
+        panel.setFrame(NSRect(x: (scr.frame.midX - w / 2).rounded(), y: scr.underNotch - Pill.height - 8 - h, width: w, height: h), display: true)
         let fresh = !panel.isVisible
         token += 1
         if fresh { panel.appear() } else { panel.alphaValue = 1; panel.orderFrontRegardless() }
@@ -177,7 +222,12 @@ final class Bubble: NSObject {
     func paint(_ a: NSAppearance?) { panel.appearance = a }
     #endif
     private var token = 0
-    func fail(_ s: String) { show(s, autoHide: min(25, 5 + Double(s.count) / 14)) }
+    /// Anything short goes to the pill instead.
+    var brief: ((String) -> Void)?
+    func fail(_ s: String) {
+        if s.count <= 32, !s.contains("\n"), let brief { hide(); brief(s); return }
+        show(s, autoHide: min(25, 5 + Double(s.count) / 14))
+    }
 
     @objc private func okTap() { onOK?() }
     @objc private func cancelTap() { onCancel?() }

@@ -156,6 +156,7 @@ import AppKit
             c.pill.show(.listening); c.bubble.show("Send to Sam (+1 555 0100)\n\nRunning ten minutes late, see you soon.", ok: "Send")
             let looks: [Pill.Look] = [.listening, .working, .paused, .typing]
             for (i, l) in looks.enumerated() { c.pill.show(l); snap(c.pill.view, "\(a[1])/pill\(i).png") }
+            for (i, t) in ["Mic off", "Volume 40", "Timer set", "82% and charging."].enumerated() { c.pill.show(.listening); c.pill.say(t, off: i == 0); snap(c.pill.view, "\(a[1])/say\(i).png") }
             snap(c.bubble.view!, "\(a[1])/bubble.png"); exit(0)
         default: print("usage"); exit(1)
         }

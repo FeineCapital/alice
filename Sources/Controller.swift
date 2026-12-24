@@ -59,7 +59,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defaults.set(true, forKey: "welcomed")
         guard first else { return }     // only looking at the tour again
         wakeOK = true; idleEar()
-        bubble.show("I'm ready. Say \u{201C}Alice, what's the weather?\u{201D} and keep talking. Click the notch for settings.", autoHide: 14)
+        pill.say("Say \u{201C}Alice\u{201D}")
     }
     @objc private func openDash() { dash.show() }
     func summonMic(on: Bool) {
@@ -76,6 +76,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         buildMenu()
         setHotkey()
         pill.onSubmit = { [weak self] in self?.heard($0) }
+        bubble.brief = { [weak self] in self?.pill.say($0) }
         pill.onClick = { [weak self] in self?.dash.show() }
         pill.onEsc = { [weak self] in self?.esc() }
         ear.onLive = { [weak self] in self?.spoken($0, $1, stable: $2) }
@@ -156,7 +157,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         micOff = true; session = false; site = nil
         if !keepTask { cancelTask() }
         rest()
-        bubble.show("Mic is off. Press \(hotkeyName) to bring me back.", autoHide: 5)
+        pill.say("Mic off", off: true)
     }
 
     @objc private func listen() {
@@ -195,6 +196,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         session = false; site = nil
         cancelTask()
         go(.idle)
+        pill.say("Stopped")
     }
 
     /// Ends the conversation but lets a running task finish.
@@ -246,7 +248,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The sentence is over: deal with whatever part of it hasn't run yet.
     private func finished(_ text: String) {
         let whole = Live.key(text), nothingYet = live.done.isEmpty
-        if nothingYet, Live.stops.contains(whole) { if task != nil { Log.action("task stopped by user"); cancelTask(); rest() } else { stop() }; return }
+        if nothingYet, Live.stops.contains(whole) { if task != nil { Log.action("task stopped by user"); cancelTask(); rest(); pill.say("Stopped") } else { stop() }; return }
         if nothingYet, task != nil, paused, Live.goOn.contains(whole) { paused = false; watch(); go(.working); return }
         if nothingYet, Live.settings.contains(whole) { dash.show(); if task == nil { rest() }; return }
         if nothingYet, Live.offs.contains(whole) { turnOff(); return }
@@ -254,7 +256,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if nothingYet, Live.isFix(whole, recent: Date().timeIntervalSince(Bugs.lastAt) < 900) { fixBugs(); return }
         if nothingYet, Live.isReport(whole) {
             Bugs.save("Reported by the user", sentence: text)
-            bubble.show(Fixer.canFix ? "Bug saved. Say \"fix it\" and I'll try to fix it." : "Bug saved. You'll find it under Bug reports in settings.", autoHide: 7)
+            pill.say("Bug saved")
             if task == nil { rest() }
             return
         }
@@ -361,24 +363,24 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Saves a report for every failure and offers a fix when code could be the cause.
     func caught(_ problem: String, _ sentence: String) -> String {
         Bugs.save(problem, sentence: sentence)
-        return Bugs.isSetup(problem) || !Fixer.canFix ? problem : problem + "\n\nSay \"fix it\" and I'll try to fix this."
+        return Bugs.isSetup(problem) || !Fixer.canFix ? problem : problem + "\n\nSay \u{201C}fix it\u{201D}."
     }
     var sentence: String { current?.text ?? "" }
 
     @objc func fixBugs() {
         if task == nil { rest() }
-        guard Fixer.canFix else { bubble.show("This copy can't change its own code. Your reports are under Bug reports in settings.", autoHide: 8); return }
-        if fixer.busy { bubble.show("I'm already working on it.", autoHide: 4); return }
+        guard Fixer.canFix else { pill.say("Bug saved"); return }
+        if fixer.busy { pill.say("Still fixing"); return }
         Task {
             if fixer.ready == nil {
-                bubble.show("Working on a fix. You can keep using me.", autoHide: 6)
+                pill.say("Fixing it")
                 if let no = await fixer.work(brain) { bubble.fail(no); return }
             }
             // Don't talk over a running task or another question
             while task != nil || reply != nil || state == .typing { try? await Task.sleep(nanoseconds: 500_000_000) }
             guard let f = fixer.ready else { return }
             guard case .approved = await confirm("Fix ready and tested:\n\(f.summary)\n\nInstall it? I'll restart.", ok: "Install") else {
-                bubble.show("Not installed. Say \"fix the bug\" if you want it later.", autoHide: 6); return
+                pill.say("Not installed"); return
             }
             do { try fixer.install() } catch { bubble.fail(error.localizedDescription) }
         }
@@ -463,7 +465,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setHotkey() {
         let k = defaults.object(forKey: "hotKey") as? Int ?? kVK_ANSI_J, m = defaults.object(forKey: "hotMods") as? Int ?? controlKey
-        if !hot.set(.summon, key: k, mods: m, { [weak self] in self?.summon() }) { bubble.fail("That hotkey is taken by another app. Pick a new one from the menu bar icon.") }
+        if !hot.set(.summon, key: k, mods: m, { [weak self] in self?.summon() }) { bubble.fail("Hotkey already taken") }
     }
 
     private func buildMenu() {
@@ -514,14 +516,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func openBugs() { NSWorkspace.shared.open(Bugs.folder) }
     @objc func openLog() { NSWorkspace.shared.open(Log.url) }
     @objc func toggleLogin() {
-        do { if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() } } catch { bubble.fail("Start at login couldn't be changed.") }
+        do { if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() } } catch { bubble.fail("Couldn't change that") }
     }
     @objc func chromeControl() {
         Task {
-            if await tools.pages.ready() { bubble.show("Chrome control is on.", autoHide: 4); return }
+            if await tools.pages.ready() { bubble.hide(); pill.say("Chrome is on"); return }
             Mac.chromeFront()
             bubble.show("In Chrome's menu bar: View, then Developer, then Allow JavaScript from Apple Events.", autoHide: 40)
-            for _ in 0..<40 { try? await Task.sleep(nanoseconds: 1_000_000_000); if await tools.pages.ready() { bubble.show("Chrome control is on.", autoHide: 4); return } }
+            for _ in 0..<40 { try? await Task.sleep(nanoseconds: 1_000_000_000); if await tools.pages.ready() { bubble.hide(); pill.say("Chrome is on"); return } }
         }
     }
     @objc func quit() { NSApp.terminate(nil) }

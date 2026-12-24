@@ -82,7 +82,7 @@ final class Welcome: NSObject, NSWindowDelegate {
         label(a, "Say it out loud.\nYour Mac does it.", Style.serif(31, .medium), Style.ink, NSRect(x: 0, y: 84, width: Self.W, height: 82), .center, lead: 1)
         label(a, "Alice is a voice assistant that lives on your Mac. Open things, play music, message friends and get answers, just by talking.", Style.sans(14), Style.soft, NSRect(x: 70, y: 176, width: Self.W - 140, height: 44), .center, lead: 3)
         let stage = Slab(.well, 14, NSRect(x: Self.margin, y: 240, width: Self.W - Self.margin * 2, height: 232)); a.addSubview(stage)
-        scenes = [scene("What\u{2019}s the weather?", "It\u{2019}s 77\u{B0} and clear in Miami.", nil, "Answers show up in a small bubble."),
+        scenes = [scene("What\u{2019}s the weather?", "It\u{2019}s 77\u{B0} and clear in Miami.", nil, "Answers show up under the notch."),
                   scene("Open YouTube and play Hey Jude", nil, nil, "YouTube opens while you\u{2019}re still talking."),
                   scene("Message the chat, I\u{2019}m running late", "Send to #general on Discord\n\nI\u{2019}m running late", "Send", "Nothing is sent until you say so.")]
         for s in scenes { stage.addSubview(s) }
@@ -155,8 +155,9 @@ final class Welcome: NSObject, NSWindowDelegate {
             label(v, answer, Style.serif(15), Style.ink, NSRect(x: 88, y: top + 46 + 15, width: 246, height: bh - 24))
             if let button { let k = Chip(button, nil, #selector(goOn)); k.filled = true; k.isEnabled = false; k.setAccessibilityElement(false); k.frame = NSRect(x: 44 + 300 - 12 + Chip.inset - k.fit, y: top + 46 + bh - 12 + Chip.inset - Chip.height, width: k.fit, height: Chip.height); v.addSubview(k) }
         } else {
-            let p = Slab(.panel, 13, NSRect(x: (w - 64) / 2, y: top + 50, width: 64, height: 26)); v.addSubview(p)
-            let m = Mark(frame: NSRect(x: (w - 24) / 2, y: top + 51, width: 24, height: 24)); m.look = .working; v.addSubview(m)
+            let tw = ("Thinking" as NSString).size(withAttributes: [.font: Style.sans(12.5, .medium)]).width.rounded(.up), pw = 55 + tw, x = ((w - pw) / 2).rounded()
+            v.addSubview(Slab(.panel, 14, NSRect(x: x, y: top + 50, width: pw, height: 28))); label(v, "Thinking", Style.sans(12.5, .medium), Style.ink, NSRect(x: x + 12, y: top + 56, width: tw + 6, height: 16))
+            let m = Mark(frame: NSRect(x: x + pw - 32, y: top + 54, width: 20, height: 20)); m.look = .working; v.addSubview(m)
         }
         label(v, note, Style.sans(12), Style.soft, NSRect(x: 0, y: 200, width: w, height: 16), .center)
         return v
