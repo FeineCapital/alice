@@ -19,6 +19,7 @@ enum Bugs {
     }
 
     static func save(_ what: String, sentence: String = "") {
+        let sentence = Memory.clean(sentence)
         lastAt = Date()
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         let text = "WHAT: \(what)\nSAID: \(sentence)\nMACOS: \(ProcessInfo.processInfo.operatingSystemVersionString)\n\nRECENT:\n\(Log.recent.joined(separator: "\n"))\n"

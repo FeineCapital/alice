@@ -13,6 +13,7 @@ enum Fast {
             guard let re = try? NSRegularExpression(pattern: "^(?:\(p))$"), let r = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { return nil }
             return (1..<max(1, r.numberOfRanges)).map { i in Range(r.range(at: i), in: s).map { String(s[$0]) } ?? "" }
         }
+        if Memory.needed(for: s), m("(?:remember|forget) .+") == nil { return nil }
         // In an open Discord chat, "say ..." is a message. It keeps the original wording and is still confirmed before it goes out.
         if ctx == "discord", let g = m("(?:say|type|write|(?:send|write|type)(?: them| everyone)?(?: a)?(?: message| text)? (?:saying|that says)|(?:message|text)(?: them| everyone| in there| in here| in the chat| the chat| in the server)(?: and say| saying| that says)?|send (?:a )?message (?:to|in) (?:them|the chat|there)(?: and say| saying| that says)?) (.+)"),
            !["something", "it", "that", "this", "a message", "something funny"].contains(g[0]) {

@@ -92,7 +92,7 @@ final class Tools {
         case "note": try await Mac.note(s("text")); ui.pill.say("Note saved"); return "Saved."
         case "remember":
             if reads, !Memory.wasAsked(ui.said) { throw Failure("Only save something when the user asks you to remember it.") }
-            try Memory.add(s("fact")); ui.pill.say("Got it"); return "Saved."
+            try Memory.add(s("fact")); ui.memory.reload(); ui.pill.say("Got it"); return "Saved."
         case "forget":
             if reads, ui.said.suffix(3).joined(separator: " ").range(of: "\\b(forget|remove|delete|erase|clear)\\b", options: [.regularExpression, .caseInsensitive]) == nil { throw Failure("Only take something out when the user asks.") }
             if s("about") == "everything" {
@@ -100,7 +100,7 @@ final class Tools {
                 if let no = try await confirm("Forget", to: "everything I remember about you", text: "") { return no }
                 Memory.facts = []
             } else { try Memory.drop(s("about")) }
-            ui.pill.say("Forgotten"); return "Forgotten."
+            ui.memory.reload(); ui.pill.say("Forgotten"); return "Forgotten."
         case "memory": ui.memory.show(); return "Opened."
         case "messages": return try await messages(s("action"), s("person"), s("text"))
         case "app_read":

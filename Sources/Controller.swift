@@ -242,7 +242,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func spokenEnd(_ id: Int, _ text: String) {
-        Log.debug("heard \"\(text)\"")
+        Log.debug("heard \"\(Memory.clean(text))\"")
         if reply != nil, Live.offs.contains(Live.key(text).replacingOccurrences(of: "^(?:hey )?alice ", with: "", options: .regularExpression)) { turnOff(); return }
         if reply != nil {
             // Words from before the bubble was readable don't count as approval.
@@ -360,6 +360,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 catch is CancellationError { throw CancellationError() }
                 catch {
                     try Task.checkCancellation()
+                    // What memory refused, such as a password, goes no further than this Mac.
+                    // It isn't a bug either, and a bug report would keep the words.
+                    if ["remember", "forget", "memory"].contains(f.tool) { return error.localizedDescription }
                     // Missing permissions and setup need the user, so there is no point asking Claude.
                     if error.localizedDescription.contains("access") || error.localizedDescription == Pages.off.msg { throw error }
                     prompt = "Do only this step: \(f.tool) \(f.input). It just failed: \(error.localizedDescription)\n(It came from the sentence: \"\(j.text)\". The other parts are handled separately.)"

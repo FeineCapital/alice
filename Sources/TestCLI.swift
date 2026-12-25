@@ -69,7 +69,14 @@ import AppKit
         try? Memory.add("my sister's name is Anna"); try? Memory.add("My sister's name is Anna."); try? Memory.add("I like lofi"); try? Memory.add("My dog is Rex"); try? Memory.add("My dog likes walks"); ok(Memory.facts.count == 4 && Memory.facts[0] == "My sister's name is Anna", "memory add: \(Memory.facts)")
         ok((try? Memory.add("my password is hunter2")) == nil && (try? Memory.add("my card is 4111 1111 1111 1111")) == nil && Memory.facts.count == 4, "memory keeps no secrets")
         try? Memory.drop("my sister"); ok(!Memory.facts.contains { $0.contains("Anna") } && (try? Memory.drop("my dog")) == nil && Memory.facts.count == 3, "memory forget")
-        ok(Memory.wasAsked(["remember that I hate ads"]) && !Memory.wasAsked(["read my latest email"]), "memory only when asked"); Memory.facts = keep
+        Memory.facts = ["\u{201C}The chat\u{201D} means #general in Lighthouse", "I like lofi when I work"]
+        f("message the chat I'm running late", "claude", site: "discord"); f("play something I'd like", "claude", site: "youtube"); f("play my usual", "claude", site: "youtube"); f("forget about the chat", "forget the chat")
+        f("play something just like this", "site play something just like this youtube", site: "youtube"); f("open YouTube", "chrome open youtube"); f("play the chatty song", "site play the chatty song youtube", site: "youtube")
+        live("open YouTube and play something I'd like", 1, "play something I'd like")
+        let w = MemoryWindow(); w.build(); w.reload(); try? Memory.add("My dog is Rex"); w.reload(); w.textDidChange(Notification(name: NSText.didChangeNotification)); ok(Memory.facts.count == 3 && Memory.facts.last == "My dog is Rex", "said while the window is open: \(Memory.facts)")
+        Memory.facts = []; f("message them I'm running late", "site send discord I'm running late", site: "discord")
+        ok(!Memory.clean("remember my password is hunter2").contains("hunter2") && Memory.clean("play hey jude") == "play hey jude", "secrets left out of reports")
+        ok(!Memory.wasAsked(["never mind"]), "never mind"); ok(Memory.wasAsked(["remember that I hate ads"]) && !Memory.wasAsked(["read my latest email"]), "memory only when asked"); Memory.facts = keep
         for r in ["Send", "tweetButton", "Place order", "Reply", "Move to Trash", "Delete"] { ok(Safety.isRisky(r), "\(r) must need approval") }
         ok(Safety.looksLikeCard("4111 1111 1111 1111") && !Safety.looksLikeCard("call 4045551234"), "card check")
         ok(Fixer.refusal("Safety.swift", "a", "b") != nil && Fixer.refusal("Tools.swift", "try await confirm(", "") != nil && Fixer.refusal("Fast.swift", "a", "b") == nil && Fixer.refusal("../x.swift", "a", "b") != nil, "fix limits")
