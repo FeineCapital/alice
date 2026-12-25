@@ -6,7 +6,7 @@ import Speech
 final class Listener {
     enum Mode { case off, wake, talk, reply, hold }
     var onWake: (() -> Void)?          // main thread
-    var onLive: ((Int, String, Bool) -> Void)?  // main thread, the sentence so far; true after a short breath
+    var onLive: ((Int, String, Int) -> Void)?  // main thread, the sentence so far; 1 after a short breath, 2 when it has settled
     var onText: ((Int, String) -> Void)?        // main thread, the finished sentence
     var onLevel: ((Float) -> Void)?             // main thread, 0 to 1, only during a conversation
     private var sentLevel: Float = 0
@@ -20,7 +20,7 @@ final class Listener {
     private var task: SFSpeechRecognitionTask?
     private var gen = 0
     private var mode = Mode.off
-    private var tapped = false, echoOn = false, stableSent = false, uid = 0
+    private var tapped = false, echoOn = false, stage = 0, uid = 0
     private var pre: [AVAudioPCMBuffer] = []
     private var floorLevel: Float = 0.003
     private var began = Date(), lastChange = Date(), lastLoud = Date()
@@ -138,9 +138,10 @@ final class Listener {
                 if (quiet > 2.5 && age > 2.5) || age > 20 { rested() }
             } else {
                 let id = uid
-                if still > 0.35, !stableSent { stableSent = true; DispatchQueue.main.async { self.onLive?(id, t, true) } }
-                let limit = Live.dangling(t) ? 3.0 : 1.0
-                if still > limit, quiet > 0.8 || still > limit + 0.8 {
+                if still > 0.2, stage < 1 { stage = 1; DispatchQueue.main.async { self.onLive?(id, t, 1) } }
+                if still > 0.55, quiet > 0.35, stage < 2 { stage = 2; DispatchQueue.main.async { self.onLive?(id, t, 2) } }
+                let limit = Live.dangling(t) ? 2.6 : 0.85
+                if still > limit, quiet > 0.6 || still > limit + 0.8 {
                     rested()
                     DispatchQueue.main.async { self.onText?(id, t) }
                 } else if age > 55 { rested(); DispatchQueue.main.async { self.onText?(id, t) } }
@@ -173,7 +174,7 @@ final class Listener {
         r.requiresOnDeviceRecognition = true
         r.addsPunctuation = false
         r.contextualStrings = ["Alice", "SoundCloud", "YouTube", "Gmail", "Discord", "iMessage", "Chrome", "tab", "send", "cancel", "my likes"] + Names.servers.prefix(60)
-        req = r; committed = ""; partial = ""; stableSent = false
+        req = r; committed = ""; partial = ""; stage = 0
         began = Date(); lastChange = began; lastLoud = began
         gen += 1
         let g = gen
@@ -190,7 +191,7 @@ final class Listener {
     private func result(_ g: Int, _ text: String?, _ done: Bool, _ err: Error?) {
         guard g == gen, req != nil else { return }
         let changed = text != nil && text != partial
-        if let text, changed { partial = text; lastChange = Date(); stableSent = false }
+        if let text, changed { partial = text; lastChange = Date(); stage = 0 }
         if done { committed = (committed + " " + partial).trimmingCharacters(in: .whitespaces); partial = "" }
         if mode == .wake {
             let s = committed + " " + partial
@@ -199,7 +200,7 @@ final class Listener {
                 DispatchQueue.main.async { self.onWake?() }
             }
         }
-        if mode == .talk, changed { let t = utterance(), id = uid; if !t.isEmpty { DispatchQueue.main.async { self.onLive?(id, t, false) } } }
+        if mode == .talk, changed { let t = utterance(), id = uid; if !t.isEmpty { DispatchQueue.main.async { self.onLive?(id, t, 0) } } }
         if err != nil || (done && text == nil) {   // "no speech" and similar: keep listening with a fresh request
             let keep = committed, start = began, m = mode
             endRecognition()

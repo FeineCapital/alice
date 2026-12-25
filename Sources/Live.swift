@@ -7,12 +7,12 @@ struct Live {
     private(set) var site: String?          // where "search ..." and "play ..." go next
     private var words: [String] = []
     private var used = 0, lastStart = 0
-    private var last: Fast.Call?
+    private var last: Fast.Call?, guessed = false
 
     init(site: String?) { self.site = site }
 
     static let verbs: Set<String> = ["open", "go", "search", "play", "find", "pause", "turn", "set", "close", "switch", "text", "send", "message", "show", "click", "scroll", "skip", "mute", "unmute", "like", "make", "take",
-                                     "start", "check", "reply", "read", "post", "draft", "write", "tell", "email", "put", "look", "pull", "launch", "quit", "resume", "google", "stop", "full", "fullscreen", "refresh", "reload"]
+                                     "start", "check", "reply", "read", "post", "draft", "write", "tell", "email", "put", "look", "pull", "launch", "quit", "resume", "google", "stop", "full", "fullscreen", "refresh", "reload", "hop", "jump", "head", "visit", "load"]
     private static let joiners: Set<String> = ["and", "then", "also"]
     private static let fillers: [[String]] = ["i would like you to", "i want you to", "i need you to", "i'd like you to", "i want to", "go ahead and", "can you", "could you", "would you", "will you", "hey alice", "all right",
                                               "after that", "real quick", "it's right there", "its right there", "it is right there", "it's right here", "right there", "right here", "let's", "alice", "hey", "okay", "ok", "alright", "um", "uh", "so", "yeah", "please", "now", "just", "and", "then", "also", "for me"].map { $0.components(separatedBy: " ") }
@@ -59,7 +59,21 @@ struct Live {
         }
     }
 
-    mutating func feed(_ transcript: String, stable: Bool = false, final: Bool = false) -> [Fast.Call] {
+    /// Clear the moment it is said, even while the speaker goes on: a site or an app named in full.
+    private static func instant(_ c: Fast.Call) -> Bool {
+        if c.tool == "chrome", c.input["action"] as? String == "open", let t = c.input["target"] as? String { return Mac.sites[t] != nil && t.count > 2 && t != "google" }
+        if c.tool == "open_app", let n = c.input["name"] as? String { return n.count > 3 && !n.contains("chrome") }
+        return false
+    }
+    /// The command as it stands, before it is certain. Used to get a head start on lookups.
+    func guess(_ transcript: String) -> Fast.Call? {
+        let w = transcript.split(whereSeparator: \.isWhitespace).map(String.init); guard used < w.count else { return nil }
+        var i = used; while i < w.count, Self.joiners.contains(Self.plain(w[i])) || ["please", "just"].contains(Self.plain(w[i])) { i += 1 }
+        return i < w.count ? Fast.match(w[i...].joined(separator: " "), site: site, exact: true) : nil
+    }
+
+    /// `stable`: a short breath. `settled`: long enough that a known command is surely complete.
+    mutating func feed(_ transcript: String, stable: Bool = false, settled: Bool = false, final: Bool = false) -> [Fast.Call] {
         let old = used > 0 && used <= words.count ? Self.plain(words[used - 1]) : nil
         words = transcript.split(whereSeparator: \.isWhitespace).map(String.init)
         used = min(used, words.count)
@@ -72,15 +86,21 @@ struct Live {
             for n in stride(from: min(words.count, lastStart + 9), to: used, by: -1) where Self.same(Fast.match(text(lastStart, n), site: site, exact: true), last) { used = n; break }
         }
         var out: [Fast.Call] = []
-        while let c = step(stable: stable, final: final) { out.append(c) }
+        // "play hey", a pause, then "jude": the same request, now complete, so it runs again with all of it.
+        if settled || final, let l = last, guessed, used < words.count, !Self.joiners.contains(Self.plain(words[used])), !Self.verbs.contains(Self.plain(words[used])),
+           let c = Fast.match(text(lastStart, words.count), site: site, exact: true), c.tool == l.tool, c.input["action"] as? String == l.input["action"] as? String {
+            if !done.isEmpty { done[done.count - 1] = text(lastStart, words.count) }
+            last = c; used = words.count; return [c]
+        }
+        while let c = step(stable: stable, settled: settled, final: final) { out.append(c) }
         return out
     }
 
-    private mutating func step(stable: Bool, final: Bool) -> Fast.Call? {
+    private mutating func step(stable: Bool, settled: Bool, final: Bool) -> Fast.Call? {
         let a = skipFiller(used)
         guard a < words.count else { return nil }
         func fire(_ c: Fast.Call, _ end: Int) -> Fast.Call {
-            done.append(text(a, end)); last = c; lastStart = a; used = end
+            done.append(text(a, end)); guessed = false; last = c; lastStart = a; used = end
             switch c.tool {
             case "open_app", "quit_app": site = nil
             case "chrome": if c.input["action"] as? String == "open" { let t = c.input["target"] as? String ?? ""; site = Mac.searchSite(t) ?? (Mac.searches[t] != nil ? t : nil) ?? (["youtube", "soundcloud", "gmail", "x", "twitter"].contains(t) ? (t == "twitter" ? "x" : t) : nil) }
@@ -101,14 +121,16 @@ struct Live {
                 if Self.closed(c) || (next < words.count && Self.verbs.contains(Self.plain(words[next]))) { return fire(c, i) }
             } else if Self.early(c) { return fire(c, i) }
         }
-        if stable || final, let c = Fast.match(text(a, words.count), site: site, exact: !final), final || Self.early(c) { return fire(c, words.count) }
+        guard let c = Fast.match(text(a, words.count), site: site, exact: !final) else { return nil }
+        if Self.instant(c) || final || stable && Self.early(c) { return fire(c, words.count) }
+        if settled, !["note", "my_city"].contains(c.tool), c.input["action"] as? String != "send", !Self.dangling(text(a, words.count)) { let f = fire(c, words.count); guessed = true; return f }
         return nil
     }
 
     /// What is left for Claude once the sentence is over.
     var rest: String { let a = skipFiller(used); return a < words.count ? text(a, words.count) : "" }
 
-    private static let open = try! NSRegularExpression(pattern: "(?:^|\\s)(?:and|then|also|the|a|an|to|for|my|open(?: up)?|search(?: up)?|find|look up|text|tell|message|email|say|saying|says|called|named|um|uh|(?:search|play|find)(?: up| for)? (?:this|the|a) (?:song|video|track)|.+ play)$", options: .caseInsensitive)
+    private static let open = try! NSRegularExpression(pattern: "(?:^|\\s)(?:and|then|also|the|a|an|to|for|my|on|onto|go|play|open(?: up)?|search(?: up)?|find|look up|text|tell|message|email|say|saying|says|called|named|um|uh|(?:search|play|find)(?: up| for)? (?:this|the|a) (?:song|video|track)|.+ play)$", options: .caseInsensitive)
     /// The sentence clearly isn't finished, so give the speaker longer.
     static func dangling(_ s: String) -> Bool {
         let t = s.trimmingCharacters(in: CharacterSet(charactersIn: " ,.!?"))

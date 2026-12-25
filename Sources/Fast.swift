@@ -25,7 +25,7 @@ enum Fast {
             if let r = raw.range(of: t, options: .caseInsensitive) { return ("note", ["text": String(raw[r])]) }
             return ("note", ["text": t])
         }
-        if s.range(of: "\\b(and|then|after|but)\\b", options: .regularExpression) != nil, m("play .+ on (?:soundcloud|youtube)|(?:search|find) .+") == nil { return nil }
+        if s.range(of: "\\b(and|then|after|but)\\b", options: .regularExpression) != nil, m("play .+ on (?:soundcloud|youtube)|(?:search|find|look up|look for) .+") == nil { return nil }
 
         if let a = Answers.match(s) { return a }
         if m("pause|pause (?:it|the )?(?:music|song|video|track)|(?:stop|turn off|shut off) (?:the )?(?:music|song|video)|turn (?:the )?(?:music|song|video) off|stop playing") != nil { return ("site", ["site": "media", "action": "pause"]) }
@@ -37,18 +37,19 @@ enum Fast {
         if m("full ?screen|make it full ?screen|(?:go|enter) full ?screen|full ?screen (?:the )?video") != nil { return ("site", ["site": "youtube", "action": "fullscreen"]) }
         if m("play (?:my |some of my )?(?:soundcloud )?(?:likes|liked songs)(?: on soundcloud)?") != nil { return ("site", ["site": "soundcloud", "action": "likes"]) }
         if let g = m("play (.+) on (soundcloud|sound cloud|youtube)") { return ("site", ["site": g[1].hasPrefix("s") ? "soundcloud" : "youtube", "action": "play", "query": g[0]]) }
-        if let g = m("(?:search|find) (?:for )?(.+) on (soundcloud|sound cloud|youtube|gmail)|(?:search) (soundcloud|sound cloud|youtube|gmail) for (.+)") {
+        if let g = m("(?:search up|search for|search|find me|find|look up|look for|pull up) (.+) on (soundcloud|sound cloud|youtube|gmail)|(?:search) (soundcloud|sound cloud|youtube|gmail) for (.+)") {
             let site = g[1].isEmpty ? g[2] : g[1], q = g[0].isEmpty ? g[3] : g[0]
             return ("site", ["site": site.replacingOccurrences(of: " ", with: ""), "action": "search", "query": q])
         }
         let shops = "amazon|ebay|walmart|etsy|best buy|reddit|wikipedia|google maps|google", picky = "^(?:my|this|that|it|one|the (?:first|second|third|last|best|cheapest|other|next|one))\\b"
-        if let g = m("(?:search|search for|look for|look up|find|find me|shop for) (.+) on (\(shops))|(?:search|check) (\(shops)) for (.+)") {
+        if let g = m("(?:search up|search for|search|look for|look up|find me|find|shop for) (.+) on (\(shops))|(?:search|check) (\(shops)) for (.+)") {
             let site = g[1].isEmpty ? g[2] : g[1], q = g[0].isEmpty ? g[3] : g[0]
             if q.range(of: picky, options: .regularExpression) == nil, let u = Mac.search(site, q) { return ("chrome", ["action": "open", "target": u]) }
         }
         if let ctx, Mac.searches[ctx] != nil, let g = m("(?:search|find|look up|look for|shop for)(?: up)?(?: me)?(?: for)?(?: some| a| an)? (.+)"), g[0].range(of: picky, options: .regularExpression) == nil, let u = Mac.search(ctx, g[0]) {
             return ("chrome", ["action": "open", "target": u])
         }
+        if ctx == "x", m("(?:check|open|show|see|read|go to|look at)(?: me)? (?:my |the )?(?:notifications|mentions)") != nil { return ("site", ["site": "x", "action": s.contains("mentions") ? "replies" : "notifications"]) }
         // On a site already: "search ..." and "play ..." mean there
         if let ctx, ["youtube", "soundcloud", "gmail", "x"].contains(ctx) {
             let vague: Set<String> = ["this", "that", "it", "one", "something", "this song", "that song", "the song", "a song", "this video", "that video", "a video", "the video", "this one", "that one", "another one", "another", "songs", "music", "some music", "the next one", "the second one", "the third one", "the last one", "the other one"]
@@ -96,7 +97,7 @@ enum Fast {
         if m("(?:open|check|show)(?: me)? (?:my )?(?:x|twitter) notifications|check (?:my )?notifications on (?:x|twitter)") != nil { return ("site", ["site": "x", "action": "notifications"]) }
         if m("(?:open|show|check)(?: me)? (?:my )?unread (?:emails?|mail)") != nil { return ("site", ["site": "gmail", "action": "unread"]) }
 
-        if let g = m("(?:open|launch|start|go to|switch to|pull up|bring up|show me|show)(?: up)? (?:the |my )?(.+?)(?: app)?") {
+        if let g = m("(?:open|launch|start|load|visit|go to|go on|go onto|go over to|get on|get onto|get me on|hop on|hop onto|jump on|jump onto|head to|head over to|take me to|bring me to|put me on|switch to|pull up|bring up|show me|show)(?: up)?(?: to)? (?:the |my )?(.+?)(?: app| website| real quick)?") {
             let t = g[0]
             if s.hasSuffix(" app"), app(t) { return ("open_app", ["name": t]) }
             if Mac.sites[t] != nil { return ("chrome", ["action": "open", "target": t]) }

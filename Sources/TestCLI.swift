@@ -50,6 +50,9 @@ import AppKit
         let ps = ["Ann (Work)", "Work", "WorkNetwork", "Hex", "Bob (Ann)"]; ok(AX.pick("ann", ps) == 0 && AX.pick("work", ps) == 1 && AX.pick("work network", ps) == 2 && AX.pick("hecks", ps) == nil && AX.pick("bob", ps) == 4, "profile names")
         let st = Report.steps(["2026-12-24 10:00:00 heard \"play some drake\"", "2026-12-24 10:00:01 site site=youtube action=play query=drake", "2026-12-24 10:00:02 messages action=send person=Sam", "2026-12-24 10:00:03 failed: No contact named Sam", "2026-12-24 10:00:04 approved: Send to Sam"], said: false)
         ok(st == ["10:00:01 site site=youtube action=play", "10:00:02 messages action=send", "10:00:03 a step failed"], "report leaves out what was said: \(st)")
+        for p in ["go on twitter", "hop on twitter", "get on twitter", "take me to twitter", "head over to twitter", "open up twitter"] { f(p, "chrome open twitter") }
+        f("look up lofi on youtube", "site search lofi youtube"); f("search up lofi on youtube", "site search lofi youtube"); f("go on", "claude"); f("start talking", "claude")
+        live("go on twitter and check my notifications", 2, ""); live("go on youtube and play hey jude", 2, ""); live("don't go on twitter", 0, "don't go on twitter")
         for r in ["Send", "tweetButton", "Place order", "Reply", "Move to Trash", "Delete"] { ok(Safety.isRisky(r), "\(r) must need approval") }
         ok(Safety.looksLikeCard("4111 1111 1111 1111") && !Safety.looksLikeCard("call 4045551234"), "card check")
         ok(Fixer.refusal("Safety.swift", "a", "b") != nil && Fixer.refusal("Tools.swift", "try await confirm(", "") != nil && Fixer.refusal("Fast.swift", "a", "b") == nil && Fixer.refusal("../x.swift", "a", "b") != nil, "fix limits")
@@ -77,6 +80,7 @@ import AppKit
                 func out(_ c: [Fast.Call], _ when: String) { for x in c { print("   \(when): \(x.tool) \(x.input.sorted { $0.key < $1.key }.map { "\($0.value)" }.joined(separator: " "))") } }
                 for w in l.components(separatedBy: " ") {
                     if w == "|" { out(live.feed(t.joined(separator: " "), stable: true), "breath after '\(t.last ?? "")'"); continue }
+                    if w == "||" { out(live.feed(t.joined(separator: " "), stable: true, settled: true), "short pause after '\(t.last ?? "")'"); continue }
                     t.append(w); out(live.feed(t.joined(separator: " ")), "at '\(w)'")
                 }
                 let full = t.joined(separator: " ")

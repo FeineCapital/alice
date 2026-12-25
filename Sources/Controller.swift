@@ -84,7 +84,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pill.onSubmit = { [weak self] in self?.heard($0) }
         pill.onClick = { [weak self] in self?.dash.show() }
         pill.onEsc = { [weak self] in self?.esc() }
-        ear.onLive = { [weak self] in self?.spoken($0, $1, stable: $2) }
+        ear.onLive = { [weak self] in self?.spoken($0, $1, stable: $2 > 0, settled: $2 > 1) }
         ear.onText = { [weak self] in self?.spokenEnd($0, $1) }
         ear.onLevel = { [weak self] in self?.pill.hear(CGFloat($0)) }
         ear.onWake = { [weak self] in self?.woke() }
@@ -228,10 +228,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         finished(text)
     }
 
-    func spoken(_ id: Int, _ text: String, stable: Bool) {
+    func spoken(_ id: Int, _ text: String, stable: Bool, settled: Bool = false) {
         guard reply == nil, session else { return }
         if id != utterance { utterance = id; live = Live(site: site); replaces = task != nil }
-        let calls = live.feed(text, stable: stable)
+        let calls = live.feed(text, stable: stable, settled: settled)
+        if stable, !settled, calls.isEmpty, let g = live.guess(text) { tools.headStart(g) }
         if calls.isEmpty { return }
         Log.debug("live \"\(text)\"")
         run(calls, sentence: text)

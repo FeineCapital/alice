@@ -180,8 +180,11 @@ final class Tools {
             for _ in 0..<30 { if try await off({ AX.chromeHasWindow() || !AX.profiles().isEmpty }) { break }; try await Task.sleep(nanoseconds: 150_000_000) }
             try await Task.sleep(nanoseconds: 500_000_000)      // a window from last time may still be coming
         }
+        if try await off({ AX.chromeHasWindow() }) {     // the usual case: nothing to wait for
+            Task { if let a = try? await off({ AX.profiles() }).first(where: \.active) { lastProfile = a.name } }
+            return
+        }
         let all = try await off { AX.profiles() }
-        if try await off({ AX.chromeHasWindow() }) { if let a = all.first(where: \.active) { lastProfile = a.name }; return }
         guard all.count > 1 else { return }
         if let l = lastProfile, let i = all.firstIndex(where: { $0.name == l }) { try await use(all[i]); return }
         guard let said = await ui.ask("Which Chrome profile?") else { throw Failure("No Chrome profile picked.") }
@@ -220,7 +223,20 @@ final class Tools {
         return try await Mac.chromeTab(action, ["x": "://x.com", "twitter": "://x.com", "gmail": "mail.google.com"][target.lowercased()] ?? target)
     }
 
+    /// Looks a song up while the user is still finishing the sentence. Only reads YouTube's public search page; nothing opens or plays.
+    private var ahead: [String: Task<String?, Never>] = [:]
+    func headStart(_ c: Fast.Call) {
+        guard c.tool == "site", c.input["site"] as? String == "youtube", c.input["action"] as? String == "play", let q = c.input["query"] as? String, q.count > 2 else { return }
+        let u = Self.youtube(q); if ahead[u.absoluteString] != nil { return }
+        if ahead.count > 4 { ahead = [:] }
+        ahead[u.absoluteString] = Task { await self.fetch(u) }
+    }
+    private static func youtube(_ q: String) -> URL { URL(string: "https://www.youtube.com/results?search_query=" + (q.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))! }
     private func page(_ u: URL) async -> String? {
+        if let t = ahead.removeValue(forKey: u.absoluteString), let s = await t.value { return s }
+        return await fetch(u)
+    }
+    private func fetch(_ u: URL) async -> String? {
         var r = URLRequest(url: u, timeoutInterval: 6)
         r.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
         r.setValue("en-US", forHTTPHeaderField: "Accept-Language")

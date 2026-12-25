@@ -3,7 +3,7 @@ import AppKit
 private final class Sheet: Slab { override var isFlipped: Bool { true } }
 
 /// "Report a bug": shows exactly what will be sent, and sends it only when the user presses Send.
-/// Where it goes is set when the app is built (REPORT_URL in local.env) and is not in the source.
+/// It goes to a small server (REPORT_URL in local.env, set when the app is built) that passes it on. No webhook or key is in the app.
 @MainActor
 final class Report: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private unowned let c: Controller
@@ -104,12 +104,7 @@ final class Report: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     static func body(_ what: String, _ who: String, _ details: String) -> [String: Any] {
-        func cut(_ s: String, _ n: Int) -> String { s.count > n ? String(s.prefix(n - 1)) + "\u{2026}" : s }
-        var fields: [[String: Any]] = []
-        if !who.isEmpty { fields.append(["name": "From", "value": cut(who, 100)]) }
-        fields.append(["name": "Details", "value": "```\n" + cut(details.replacingOccurrences(of: "```", with: "'''"), 980) + "\n```"])
-        // Nothing in a report can ping anyone
-        return ["username": "Alice bugs", "allowed_mentions": ["parse": [String]()], "embeds": [["title": "Bug report", "description": cut(what, 3000), "color": 0xD97757, "fields": fields]]]
+        ["what": String(what.prefix(3000)), "who": String(who.prefix(100)), "details": String(details.prefix(980))]
     }
 
     @objc private func go() {
