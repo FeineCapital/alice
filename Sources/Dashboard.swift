@@ -14,7 +14,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let status = NSTextField(labelWithString: ""), spend = NSTextField(labelWithString: ""), chrome = NSTextField(labelWithString: ""), rights = NSTextField(labelWithString: "")
     private let mark = Mark(), mic = Toggle(), wake = Toggle(), login = Toggle(), auto = Toggle(), city = NSTextField()
     private let models = Segments(Brain.models.map { $0.0.components(separatedBy: " ")[0] }, each: 68)
-    private var hotkey: Chip!, chromeOn: Chip!, allow: Chip!
+    private var hotkey: Chip!, chromeOn: Chip!, allow: Chip!, update: Chip!
     private var missing = "", notice = "", noticeUntil = Date.distantPast
     private static let access = [("Microphone", "Microphone"), ("Speech", "SpeechRecognition"), ("Accessibility", "Accessibility"), ("Screen", "ScreenCapture"), ("iMessage", "AllFiles")]
     // The grid: every row is 44 high, every control ends on the same line.
@@ -74,6 +74,8 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         mark.frame = NSRect(x: Self.margin - 2, y: y - 1, width: 58, height: 58); v.addSubview(mark)
         label(NSTextField(labelWithString: "Alice"), Style.serif(25, .medium), Style.ink, NSRect(x: 90, y: y + 1, width: 300, height: 32))
         label(status, Style.sans(13), Style.soft, NSRect(x: 90, y: y + 33, width: Self.W - 90 - Self.margin, height: 18))
+        update = Chip("Update", self, #selector(installUpdate)); update.filled = true; update.isHidden = true
+        update.frame = NSRect(x: Self.W - Self.margin + Chip.inset - update.fit, y: y + 11, width: update.fit, height: Chip.height); v.addSubview(update)
         y += 56 + 20
 
         for (t, a) in [(mic, #selector(flipMic)), (wake, #selector(flipWake)), (login, #selector(flipLogin)), (auto, #selector(flipAuto))] { t.target = self; t.action = a }
@@ -121,7 +123,10 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     func refresh() {
         guard window != nil else { return }
-        status.stringValue = Date() < noticeUntil ? notice : c.micOff ? "Off. Press \(c.hotkeyName) to turn it on." : c.talking ? "Listening to you now." : c.wakeOn ? "Say \u{201C}Alice\u{201D} to start." : "Press \(c.hotkeyName) to start."
+        let up = c.updater, name = up.busy ? "Updating" : "Update"
+        update.isHidden = up.ready == nil; update.isEnabled = !up.busy; update.alphaValue = up.busy ? 0.5 : 1
+        if update.name != name { let r = update.frame.maxX; update.name = name; update.frame = NSRect(x: r - update.fit, y: update.frame.minY, width: update.fit, height: Chip.height) }
+        status.stringValue = Date() < noticeUntil ? notice : up.busy ? "She'll restart by herself." : up.ready.map { "Version \($0.version) is ready." } ?? (c.micOff ? "Off. Press \(c.hotkeyName) to turn it on." : c.talking ? "Listening to you now." : c.wakeOn ? "Say \u{201C}Alice\u{201D} to start." : "Press \(c.hotkeyName) to start.")
         mark.look = c.micOff ? .off : .full
         // Line up what is seen with the cards: the shape on light, the tail of the A on dark
         if let v = mark.superview { mark.frame.origin.x = Self.margin + (v.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 2.5 : -4.5) }
@@ -170,6 +175,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     @objc private func openAccess() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(missing)")!) }
     @objc private func reports() { c.openBugs() }
     @objc private func report() { c.report.show() }
+    @objc private func installUpdate() { c.updater.install() }
     @objc private func tour() { window?.close(); c.tour() }
     @objc private func openLog() { c.openLog() }
     @objc private func quitApp() { c.quit() }

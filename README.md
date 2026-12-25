@@ -26,6 +26,8 @@ Alice is free. You pay Anthropic for what you use with your key. You need a Mac 
 
 One of the steps turns on Chrome's View > Developer > Allow JavaScript from Apple Events. While that is on, any app you allow to control Chrome can read and click on your pages.
 
+When a new version is out, Alice shows **Update** in settings. One click installs it and restarts her. She only accepts versions with the same signature as the one you have.
+
 ### Build it yourself
 
 With Xcode installed:
@@ -52,7 +54,7 @@ Click the notch, the dot or the app icon for settings.
 
 ## What leaves your Mac
 
-Your words, as text, and the page or window Alice needs for a task go to Anthropic's API. Weather sends a city to Open-Meteo. If you press **Report a bug**, you see exactly what goes to the developer before you send it. Nothing else is collected. The action log and bug reports stay on your Mac, unless you tell Alice to "fix it", which sends the latest reports and this source code to Anthropic.
+Your words, as text, and the page or window Alice needs for a task go to Anthropic's API. Weather sends a city to Open-Meteo. If you press **Report a bug**, you see exactly what goes to the developer before you send it. Alice asks GitHub a few times a day whether there is a new version. Nothing else is collected. The action log and bug reports stay on your Mac, unless you tell Alice to "fix it", which sends the latest reports and this source code to Anthropic.
 
 ## The code
 

@@ -13,6 +13,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var notch: Notch?
     private lazy var welcome = Welcome(self)
     private(set) lazy var report = Report(self)
+    private(set) lazy var updater = Updater(self)
     private(set) lazy var dash = Dashboard(self)
     var talking: Bool { session }
     private(set) var state = State.idle
@@ -100,6 +101,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if defaults.object(forKey: "loginSet") != nil, SMAppService.mainApp.status != .notRegistered { try? SMAppService.mainApp.unregister(); try? SMAppService.mainApp.register() }
         }
         defaults.set(true, forKey: "loginSet")
+        updater.start()
         if !firstRun { Task {
             if wakeOn { wakeOK = await Listener.authorize() == nil; idleEar() }
             let k = Keychain.read()
@@ -258,6 +260,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if nothingYet, Live.stops.contains(whole) { if task != nil { Log.action("task stopped by user"); cancelTask(); rest(); pill.say("Stopped") } else { stop() }; return }
         if nothingYet, handing, Live.goOn.contains(whole) || Live.didIt.contains(whole) { handed = true; return }
         if nothingYet, task != nil, paused, Live.goOn.contains(whole) { paused = false; watch(); go(.working); return }
+        if nothingYet, Live.updates.contains(whole) { updater.install(); if task == nil { rest() }; return }
         if nothingYet, Live.settings.contains(whole) { dash.show(); if task == nil { rest() }; return }
         if nothingYet, Live.offs.contains(whole) { turnOff(); return }
         if nothingYet, Live.goodbyes.contains(whole) { endSession(); return }

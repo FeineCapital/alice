@@ -94,7 +94,7 @@ final class Pill: NSObject, NSTextFieldDelegate {
         if notice == nil { token += 1; mark.look = .off; panel.orderOut(nil) }
     }
     /// A few words, for a moment. Then whatever was there comes back.
-    func say(_ s: String, off: Bool = false) {
+    func say(_ s: String, off: Bool = false, secs: Double? = nil) {
         #if TESTCLI
         print("PILL", s)
         #endif
@@ -109,7 +109,7 @@ final class Pill: NSObject, NSTextFieldDelegate {
             self.panel.fade { [weak self] in if let s = self, s.token == t { s.panel.orderOut(nil) } }
         }
         notice = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6 + Double(s.count) / 14, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (secs ?? 1.6 + Double(s.count) / 14), execute: w)
     }
     /// Something the user has to do. Stays until it is done.
     func hold(_ s: String?) {

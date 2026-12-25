@@ -137,6 +137,7 @@ struct Live {
         return open.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil
     }
 
+    static let updates: Set<String> = ["update", "update now", "update yourself", "update alice", "install the update", "install update", "check for updates", "check for an update", "get the update"]
     static let settings: Set<String> = ["settings", "your settings", "open your settings", "show your settings", "show me your settings", "pull up your settings", "alice settings", "open alice settings", "dashboard", "open dashboard", "open the dashboard", "open your dashboard", "show the dashboard", "show me the dashboard", "pull up the dashboard"]
     /// Shuts the microphone off completely, until the hotkey.
     static let offs: Set<String> = ["turn off", "turn yourself off", "turn off alice", "turn alice off", "turn off now", "turn off the mic", "turn the mic off", "turn off your mic", "turn your mic off", "turn off the microphone", "turn the microphone off", "mic off",
