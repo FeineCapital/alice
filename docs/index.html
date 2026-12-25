@@ -3,18 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Alice for Mac</title>
-<meta name="description" content="Get things done on your Mac, hands-free. Say what you need: email, messages, notes, timers, searches and apps. Free, and powered by Claude.">
+<title>Alice: Voice Assistant for Mac, Powered by Claude</title>
+<meta name="description" content="Alice is a free voice assistant for Mac, powered by Claude. Open apps, answer email, send messages, take notes and search the web, hands-free.">
+<meta name="robots" content="max-image-preview:large">
+<meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#262624" media="(prefers-color-scheme:dark)">
 <link rel="canonical" href="https://feinecapital.github.io/alice/">
 <link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-180.png">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Alice">
 <meta property="og:title" content="Alice. Get things done, hands-free.">
 <meta property="og:description" content="A voice assistant for your Mac. Email, messages, notes, timers, searches and apps. Free, and powered by Claude.">
 <meta property="og:url" content="https://feinecapital.github.io/alice/">
 <meta property="og:image" content="https://feinecapital.github.io/alice/img/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Alice, a voice assistant for Mac">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://feinecapital.github.io/alice/#site","url":"https://feinecapital.github.io/alice/","name":"Alice","description":"Alice is a free voice assistant for Mac, powered by Claude. Open apps, answer email, send messages, take notes and search the web, hands-free.","inLanguage":"en"},{"@type":"SoftwareApplication","@id":"https://feinecapital.github.io/alice/#app","name":"Alice","alternateName":"Alice for Mac","url":"https://feinecapital.github.io/alice/","description":"Alice is a free voice assistant for Mac, powered by Claude. Open apps, answer email, send messages, take notes and search the web, hands-free.","applicationCategory":"UtilitiesApplication","operatingSystem":"macOS 14 or later","processorRequirements":"Apple silicon (M1 or newer)","softwareRequirements":"Google Chrome, Claude API key","downloadUrl":"https://github.com/FeineCapital/alice/releases/latest/download/Alice.dmg","image":"https://feinecapital.github.io/alice/img/social.png","screenshot":"https://feinecapital.github.io/alice/img/settings-light.png","isAccessibleForFree":true,"license":"https://github.com/FeineCapital/alice/blob/main/LICENSE","sameAs":"https://github.com/FeineCapital/alice","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"featureList":["Open Mac apps and websites by voice","Read and answer Gmail","Send iMessage and Discord messages","Take notes and set timers","Play YouTube and SoundCloud","Search the web and online stores","Click, drag and type for you","Remember what you tell her"]},{"@type":"FAQPage","@id":"https://feinecapital.github.io/alice/#faq","mainEntity":[{"@type":"Question","name":"Is Alice free?","acceptedAnswer":{"@type":"Answer","text":"Yes, Alice is free. She uses your own Claude key, and Anthropic bills you for what you use. Simple commands like opening an app, setting a timer or changing the volume don’t use Claude, so they cost nothing. Most other requests come to about a cent or two, and longer tasks cost more. Settings shows what you’ve spent this month."}},{"@type":"Question","name":"What do I need to run her?","acceptedAnswer":{"@type":"Answer","text":"A Mac with an Apple chip (M1 or newer), macOS 14 or later, Google Chrome, and a Claude API key from Anthropic. The walkthrough shows you where to get the key."}},{"@type":"Question","name":"Is she always listening?","acceptedAnswer":{"@type":"Answer","text":"Only while the microphone is on. She waits for the word “Alice”, and your speech is turned into text on your Mac, so the audio never leaves it. Say “turn off” and the microphone shuts down completely. You can also turn her name off and use a keyboard shortcut instead."}},{"@type":"Question","name":"Can she send something by accident?","acceptedAnswer":{"@type":"Answer","text":"She shows you the exact words and who they’re going to, then waits for your yes. That covers messages, email, posts, deleting and paying. The one exception is a setting you can turn on yourself, which lets Discord and iMessage messages go right away."}},{"@type":"Question","name":"How do I stop her?","acceptedAnswer":{"@type":"Answer","text":"Say “stop”, or press Escape twice. She also pauses if you move the mouse yourself."}},{"@type":"Question","name":"How is Alice different from Siri?","acceptedAnswer":{"@type":"Answer","text":"Siri is built into your Mac. Alice is a separate app that works inside your web pages and apps: she can read a page, click a button, answer an email or fill in a search for you. She uses Claude for anything that takes some thought. You can keep using both."}},{"@type":"Question","name":"Why does my Mac say it can’t check the app?","acceptedAnswer":{"@type":"Answer","text":"Apple shows that message for apps that aren’t registered with its paid developer program, and Alice isn’t yet. You only have to allow her once, in System Settings under Privacy & Security. The code is public, so you can also read it or build her yourself."}},{"@type":"Question","name":"Which permissions does she ask for?","acceptedAnswer":{"@type":"Answer","text":"Microphone and speech, so she can hear you. Accessibility, so she can click and type. Control of Chrome, so she can work in web pages. Contacts, Notes, Messages and Screen Recording come up only if you ask for something that needs them. One step turns on a Chrome option called Allow JavaScript from Apple Events. While it’s on, any app you allow to control Chrome can read and click on your pages."}},{"@type":"Question","name":"Does she work with Safari, Windows or iPhone?","acceptedAnswer":{"@type":"Answer","text":"Alice is only for Mac, and her web tasks need Google Chrome. She can still open Safari and your other apps."}},{"@type":"Question","name":"Which languages does she understand?","acceptedAnswer":{"@type":"Answer","text":"English, for now."}},{"@type":"Question","name":"Is Alice made by Anthropic?","acceptedAnswer":{"@type":"Answer","text":"No. Alice is an independent project that uses Anthropic’s Claude to think. She isn’t made or endorsed by Anthropic, Apple or Google."}},{"@type":"Question","name":"How do I remove her?","acceptedAnswer":{"@type":"Answer","text":"Quit Alice and drag her from Applications to the Trash. Her notes about you and her logs are in your Library folder, in Application Support and Logs, under Alice."}}]}]}
+</script>
+<!-- Line icons from Lucide, ISC License: https://lucide.dev/license -->
 <style>
 :root{color-scheme:light dark;--paper:light-dark(#faf9f5,#262624);--card:light-dark(#fff,#30302e);--well:light-dark(#f0eee6,#1f1e1d);--ink:light-dark(#141413,#faf9f5);--soft:light-dark(#63625c,#b3b0a6);--line:light-dark(#1f1e1d22,#dedcd124);--clay:#d97757;--night:#1f1e1d;
 --serif:Newsreader,ui-serif,"New York",Georgia,serif;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",sans-serif}
@@ -90,26 +102,51 @@ header>p{font-size:clamp(18px,1.8vw,21px);max-width:27em;text-wrap:balance;margi
 .steps{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,56px);margin-top:clamp(40px,5vw,64px)}
 .steps b{display:block;font:500 46px/1 var(--serif);color:var(--clay);margin-bottom:18px}.steps p{margin-top:10px;color:var(--soft)}
 .need{margin-top:52px;border-top:1px solid var(--line);padding-top:24px;color:var(--soft);max-width:none}
+.i{width:26px;height:26px;fill:none;stroke:var(--clay);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lead{margin-top:20px;font-size:19px;max-width:34em}
+.can{list-style:none;padding:0;margin-top:clamp(36px,5vw,60px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(36px,6vw,88px)}
+.can li{display:grid;align-content:start;grid-template-columns:26px minmax(0,1fr);gap:4px 18px;border-top:1px solid var(--line);padding:24px 0 26px}.can .i{margin-top:1px;grid-row:span 2}
+.can q{display:inline-block;quotes:"“" "”";font-weight:500;margin-right:14px}
+.can p{grid-column:2}
+.flow{display:grid;grid-template-columns:minmax(0,.8fr) 34px minmax(0,1fr) 34px minmax(0,1.35fr) 34px minmax(0,.9fr);align-items:center;margin-top:clamp(40px,5vw,64px);list-style:none;padding:0}
+.flow>li>.i{width:32px;height:32px;margin-bottom:14px}.flow p{font-size:16px;margin-top:6px}.flow .go{color:var(--soft)}.flow .go svg{margin:auto;stroke:currentColor;width:24px}
+.fork{display:grid;gap:14px}.fork div{background:var(--well);border-radius:16px;padding:20px 22px}
+.mem{background:var(--night);color:#faf9f5;overflow:hidden}.mem .soft{color:#b3b0a6}.mem .list li{border-color:#dedcd124}
+.brain{position:relative;width:100%;max-width:500px;aspect-ratio:1/1.02;margin-inline:auto}
+.brain>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.brain .lines path{stroke:#faf9f5;stroke-opacity:.34;stroke-width:1.6;fill:none;stroke-dasharray:3 6;stroke-linecap:round;animation:drift 2.4s linear infinite}
+.brain .line-brain{fill:none;stroke:#fff;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
+.brain b{position:absolute;background:#30302e;border:1px solid #dedcd12e;border-radius:22px;padding:9px 17px;font-size:clamp(14px,1.35vw,16px);font-weight:500;line-height:1.35;white-space:nowrap;box-shadow:0 10px 30px #00000052}
+.brain b:nth-of-type(1){left:0;top:9%}.brain b:nth-of-type(2){right:0;top:20%}.brain b:nth-of-type(3){left:-1%;bottom:15%}.brain b:nth-of-type(4){right:0;bottom:5%}
+@keyframes drift{to{stroke-dashoffset:-18}}
+.new{display:inline-block;border:1px solid #d97757;color:#f0a98f;border-radius:20px;padding:4px 14px;font-size:14px;font-weight:500;margin-bottom:22px}
+.then{margin-top:32px;display:grid;gap:12px}.then p{display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:12px;align-items:baseline}.then span{color:#b3b0a6;font-size:15px}.then q{quotes:"“" "”";font-weight:500}
+.where{margin-top:clamp(36px,5vw,56px)}.where div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.1fr);gap:4px 32px;border-top:1px solid var(--line);padding:19px 0}.where dt{font-weight:600}.where dd{color:var(--soft)}
+.faq{margin-top:clamp(32px,4vw,52px);border-bottom:1px solid var(--line)}
+details{border-top:1px solid var(--line)}summary{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:21px 0;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+summary:after{content:"";width:11px;height:11px;border:solid var(--clay);border-width:0 2px 2px 0;rotate:45deg;margin:-6px 6px 0 0;flex:none;transition:rotate .15s}[open]>summary:after{rotate:-135deg;margin-top:6px}
+details p{max-width:44em;padding:0 40px 26px 0}
 .end{background:var(--night);color:#faf9f5;overflow:hidden;text-align:center}.end .get{background:#faf9f5;color:#141413}.end img{width:clamp(150px,19vw,230px);margin:0 auto 40px}.end p{color:#b3b0a6;margin:20px auto 34px}
 footer{background:var(--night);color:#b3b0a6;font-size:14.5px;padding:0 max(24px,5vw) 44px}
 footer .in{border-top:1px solid #dedcd124;padding-top:28px;display:flex;flex-wrap:wrap;gap:14px 40px;justify-content:space-between}footer span{display:flex;flex-wrap:wrap;gap:4px 24px}footer a{padding-block:4px}
-@media(max-width:820px){.two,.steps{grid-template-columns:minmax(0,1fr)}.talk{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.flip>:first-child{order:2}}
-@media(max-width:560px){nav .hide,.menu .hide{display:none}.talk{grid-template-columns:minmax(0,1fr)}.inbox li{grid-template-columns:minmax(0,1fr);gap:0;padding:9px 15px}.win{bottom:92px}.said{bottom:22px}nav img{height:34px}}
+@media(max-width:1000px){.brain{margin-block:16px 34px}.brain b{padding:7px 14px}.brain b:nth-of-type(1){top:-1%}.brain b:nth-of-type(2){top:12%}.brain b:nth-of-type(3){bottom:7%}.brain b:nth-of-type(4){bottom:-7%}nav .hide{display:none}.flow{grid-template-columns:minmax(0,1fr);gap:16px}.flow .go svg{margin:0;rotate:90deg}}
+@media(max-width:820px){.can,.where div{grid-template-columns:minmax(0,1fr)}.two,.steps{grid-template-columns:minmax(0,1fr)}.talk{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.flip>:first-child{order:2}}
+@media(max-width:560px){.menu .hide{display:none}.can q{display:block}.talk{grid-template-columns:minmax(0,1fr)}.inbox li{grid-template-columns:minmax(0,1fr);gap:0;padding:9px 15px}.win{bottom:92px}.said{bottom:22px}nav img{height:34px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol><symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></symbol><symbol id="mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2.5"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol><symbol id="chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol><symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol><symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol><symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol><symbol id="find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol><symbol id="tab" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2.5"/><path d="M2 9h20M6 6.5h.01M9 6.5h.01"/></symbol><symbol id="point" viewBox="0 0 24 24"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51Z"/><path d="m13 13 6 6"/></symbol><symbol id="vol" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol><symbol id="mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol><symbol id="text" viewBox="0 0 24 24"><path d="M4 6h16M4 12h11M4 18h14"/></symbol><symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="go" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="brain" viewBox="0 0 24 24"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M19.938 10.5a4 4 0 0 1 .585.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M19.967 17.484A4 4 0 0 1 18 18"/></symbol></svg>
 
 <nav aria-label="Main">
   <a href="#top" aria-label="Alice, top of the page"><picture><source srcset="img/logo-for-dark.svg" media="(prefers-color-scheme:dark)"><img src="img/logo-for-light.svg" alt="Alice"></picture></a>
-  <div><a class="hide" href="#tasks">What she does</a><a class="hide" href="#safe">Safety</a><a class="hide" href="#install">Install</a><a href="https://github.com/FeineCapital/alice">GitHub</a></div>
+  <div><a class="hide" href="#tasks">What she does</a><a class="hide" href="#how">How it works</a><!--memory--><a class="hide" href="#memory">Memory</a><!--/memory--><a class="hide" href="#safe">Safety</a><a class="hide" href="#install">Install</a><a class="hide" href="#questions">Questions</a><a href="https://github.com/FeineCapital/alice">GitHub</a></div>
 </nav>
 
 <main id="top">
 <header>
   <h1>Get things done, hands-free.</h1>
-  <p class="soft">Alice runs your Mac by voice. Say what you need, and she opens it, writes it, finds it or sets it for you.</p>
+  <p class="soft">Alice is a voice assistant for your Mac. Say what you need, and she opens it, writes it, finds it or sets it for you.</p>
   <a class="get" href="https://github.com/FeineCapital/alice/releases/latest/download/Alice.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</a>
   <p class="fine soft" id="fine">Free beta. Powered by Claude.</p>
 
@@ -153,7 +190,59 @@ footer .in{border-top:1px solid #dedcd124;padding-top:28px;display:flex;flex-wra
   </ul>
 </div></section>
 
-<section class="band" id="safe" style="background:var(--well)"><div class="in two">
+<section class="band" id="commands" style="background:var(--well)"><div class="in">
+  <h2>Voice commands for your whole Mac.</h2>
+  <p class="soft lead">There’s nothing to memorize. Say it the way you’d say it to a person. These are just to get you started.</p>
+  <ul class="can">
+    <li><svg class="i" aria-hidden="true"><use href="#grid"/></svg><h3>Apps and websites</h3><p class="qs"><q>Open YouTube</q> <q>Hop on Discord</q></p><p class="soft">She opens most things the moment you say the name.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#mail"/></svg><h3>Email</h3><p class="qs"><q>Read my unread email</q> <q>Reply that Friday works</q></p><p class="soft">Reads, searches and writes in Gmail.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#chat"/></svg><h3>Messages and posts</h3><p class="qs"><q>Text Sam I’m running late</q> <q>Check my notifications on X</q></p><p class="soft">iMessage, Discord and X. You approve what goes out.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#clock"/></svg><h3>Notes and timers</h3><p class="qs"><q>Take a note, call the dentist</q> <q>Set a timer for twenty minutes</q></p><p class="soft">Notes are saved in Apple Notes.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#sun"/></svg><h3>Quick answers</h3><p class="qs"><q>Will it rain tomorrow?</q> <q>How’s my battery?</q></p><p class="soft">Weather, scores, prices and facts, in one line under the notch.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#find"/></svg><h3>Search and shopping</h3><p class="qs"><q>Look up standing desks on Amazon</q></p><p class="soft">Google, Maps, Amazon, eBay, Walmart, Etsy, Best Buy, Reddit and Wikipedia.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#music"/></svg><h3>Music and video</h3><p class="qs"><q>Play some lofi</q> <q>Skip the ad</q></p><p class="soft">YouTube and SoundCloud. Pause, skip and go full screen.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#tab"/></svg><h3>Your browser</h3><p class="qs"><q>Close this tab</q> <q>Switch to my work profile</q></p><p class="soft">Tabs, back and forward, and Chrome profiles.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#point"/></svg><h3>Click, drag and draw</h3><p class="qs"><q>Click the second one</q> <q>Drag that photo into Pictures</q></p><p class="soft">She works the page or app in front of you, and can even draw.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#vol"/></svg><h3>Your Mac</h3><p class="qs"><q>Turn it down</q> <q>Quit Notes</q></p><p class="soft">Volume, apps, battery and storage.</p></li>
+  </ul>
+</div></section>
+
+<section class="band" id="how"><div class="in">
+  <h2>How Alice works.</h2>
+  <p class="soft lead">Simple things happen right on your Mac. Claude only steps in when a request takes some thought.</p>
+  <ol class="flow">
+    <li><svg class="i" aria-hidden="true"><use href="#mic"/></svg><h3>You say it</h3><p class="soft">Start with “Alice”, or press Control+J.</p></li>
+    <li class="go" aria-hidden="true"><svg class="i"><use href="#go"/></svg></li>
+    <li><svg class="i" aria-hidden="true"><use href="#text"/></svg><h3>Your Mac turns it into text</h3><p class="soft">The audio never leaves your computer.</p></li>
+    <li class="go" aria-hidden="true"><svg class="i"><use href="#go"/></svg></li>
+    <li class="fork"><div><h3>Simple: done on the spot</h3><p class="soft">“Open Gmail” or “set a timer” runs on your Mac, without Claude.</p></div><div><h3>Bigger: Claude helps</h3><p class="soft">“Answer Sam and say Friday works” goes to Claude, who tells Alice what to click and type.</p></div></li>
+    <li class="go" aria-hidden="true"><svg class="i"><use href="#go"/></svg></li>
+    <li><svg class="i" aria-hidden="true"><use href="#check"/></svg><h3>It’s done</h3><p class="soft">Or she shows you the words first and waits for your yes.</p></li>
+  </ol>
+</div></section>
+
+<!--memory-->
+<section class="band mem" id="memory"><div class="in two">
+  <div class="brain" role="img" aria-label="A brain on Alice’s orange dot, with things she remembers around it: my sister’s name is Anna, I like lofi when I work, the chat means general, and I take the train to work.">
+    <svg viewBox="0 0 500 510" aria-hidden="true"><g class="lines"><path d="M150 82C176 118 190 128 214 150"/><path d="M392 128C362 148 344 160 322 184"/><path d="M96 402C130 372 148 352 176 330"/><path d="M382 440C364 404 344 372 318 344"/></g>
+      <g transform="translate(97 100) scale(3.06)"><path fill="#d97757" d="M47 9C65 8 78 20 86 37S94 63 84 74 61 93 47 92 15 76 12 58 22 10 47 9Z"/><path fill="#c5654a" d="M84 74C74 85 61 93 47 92 29 91 15 76 12 58 24 78 40 84 56 80 72 76 84 62 88 44 93 58 92 65 84 74Z" opacity=".55"/></g>
+      <g class="line-brain" transform="translate(150 147) scale(8.4)"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M19.938 10.5a4 4 0 0 1 .585.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M19.967 17.484A4 4 0 0 1 18 18"/></g></svg>
+    <b>My sister’s name is Anna</b><b>I like lofi when I work</b><b>“The chat” means #general</b><b>I take the train to work</b>
+  </div>
+  <div>
+    <h2>Tell her once. She remembers.</h2>
+    <p class="soft">Names, favorites, how you like things done. Alice keeps what you tell her and uses it the next time it matters.</p>
+    <div class="then"><p><span>Today</span><q>Remember that the chat means #general.</q></p><p><span>Later</span><q>Tell the chat I’m running late.</q></p></div>
+    <ul class="list">
+      <li><h3>She only saves what you ask her to</h3><p class="soft">Say “remember that…” to add something, and “forget about…” to take it out.</p></li>
+      <li><h3>You can see and change all of it</h3><p class="soft">It’s one plain list in settings. Edit it like a note.</p></li>
+      <li><h3>It’s kept on your Mac</h3><p class="soft">The list goes to Claude along with your requests, and nowhere else. She won’t save anything that looks like a password or card number.</p></li>
+    </ul>
+  </div>
+</div></section>
+<!--/memory-->
+
+<section class="band" id="safe"><div class="in two">
   <div>
     <h2>Nothing goes out without you.</h2>
     <p class="soft">Before Alice sends, posts, deletes or pays, she shows you exactly what and to whom. Then she waits for you to say “send”.</p>
@@ -165,8 +254,8 @@ footer .in{border-top:1px solid #dedcd124;padding-top:28px;display:flex;flex-wra
   </ul>
 </div></section>
 
-<section class="band"><div class="in two flip">
-  <div class="shot"><picture><source srcset="img/settings-dark.png" media="(prefers-color-scheme:dark)"><img src="img/settings-light.png" width="920" height="1376" alt="Alice’s settings: microphone, hotkey, Claude model and cost this month"></picture></div>
+<section class="band" id="settings" style="padding-top:0"><div class="in two flip">
+  <div class="shot"><picture><source srcset="img/settings-dark.png" media="(prefers-color-scheme:dark)"><img src="img/settings-light.png" width="920" height="1464" loading="lazy" alt="Alice’s settings window on a Mac: microphone, hotkey, Claude model, cost this month and memory"></picture></div>
   <div>
     <h2>Small, quiet, and all in one window.</h2>
     <p class="soft">Alice is a native Mac app that sits under the notch and does almost nothing until you talk.</p>
@@ -178,7 +267,22 @@ footer .in{border-top:1px solid #dedcd124;padding-top:28px;display:flex;flex-wra
   </div>
 </div></section>
 
-<section class="band" id="install" style="background:var(--well)"><div class="in">
+<section class="band" id="privacy" style="background:var(--well)"><div class="in">
+  <h2>What leaves your Mac, and what doesn’t.</h2>
+  <p class="soft lead">Alice has no account and no ads, and she doesn’t track how you use her.</p>
+  <dl class="where">
+    <div><dt>Your voice</dt><dd>Stays on your Mac, where it’s turned into text.</dd></div>
+    <div><dt>What you said, as text</dt><dd>Simple commands stay on your Mac. Everything else goes to Claude, using your own key.</dd></div>
+    <div><dt>The page or window you ask about</dt><dd>Goes to Claude when a task needs it, sometimes as a picture of your screen.</dd></div>
+<!--memory--><div><dt>What she remembers</dt><dd>Kept in a file on your Mac. Goes to Claude with your requests.</dd></div><!--/memory-->
+    <div><dt>Your Claude key</dt><dd>Kept in your Mac’s Keychain, and used only to reach Claude.</dd></div>
+    <div><dt>Your city</dt><dd>Goes to Open-Meteo when you ask about the weather.</dd></div>
+    <div><dt>Bug reports</dt><dd>Go to Alice’s developer, only when you press send. You see everything in the report first.</dd></div>
+    <div><dt>Update checks</dt><dd>Alice asks GitHub a few times a day if there’s a new version.</dd></div>
+  </dl>
+</div></section>
+
+<section class="band" id="install"><div class="in">
   <h2>Set up in a few minutes.</h2>
   <ol class="steps">
     <li><b>1</b><h3>Download and drag</h3><p>Open Alice.dmg and drag Alice onto Applications.</p></li>
@@ -188,14 +292,32 @@ footer .in{border-top:1px solid #dedcd124;padding-top:28px;display:flex;flex-wra
   <p class="need">You need a Mac with an M1 or newer, macOS 14 or later, and Google Chrome. The code is public, so you can <a href="https://github.com/FeineCapital/alice">read it or build it yourself</a>.</p>
 </div></section>
 
+<section class="band" id="questions" style="background:var(--well)"><div class="in">
+  <h2>Questions, answered.</h2>
+  <div class="faq">
+    <details><summary><h3>Is Alice free?</h3></summary><p class="soft">Yes, Alice is free. She uses your own Claude key, and Anthropic bills you for what you use. Simple commands like opening an app, setting a timer or changing the volume don’t use Claude, so they cost nothing. Most other requests come to about a cent or two, and longer tasks cost more. Settings shows what you’ve spent this month.</p></details>
+    <details><summary><h3>What do I need to run her?</h3></summary><p class="soft">A Mac with an Apple chip (M1 or newer), macOS 14 or later, Google Chrome, and a Claude API key from Anthropic. The walkthrough shows you where to get the key.</p></details>
+    <details><summary><h3>Is she always listening?</h3></summary><p class="soft">Only while the microphone is on. She waits for the word “Alice”, and your speech is turned into text on your Mac, so the audio never leaves it. Say “turn off” and the microphone shuts down completely. You can also turn her name off and use a keyboard shortcut instead.</p></details>
+    <details><summary><h3>Can she send something by accident?</h3></summary><p class="soft">She shows you the exact words and who they’re going to, then waits for your yes. That covers messages, email, posts, deleting and paying. The one exception is a setting you can turn on yourself, which lets Discord and iMessage messages go right away.</p></details>
+    <details><summary><h3>How do I stop her?</h3></summary><p class="soft">Say “stop”, or press Escape twice. She also pauses if you move the mouse yourself.</p></details>
+    <details><summary><h3>How is Alice different from Siri?</h3></summary><p class="soft">Siri is built into your Mac. Alice is a separate app that works inside your web pages and apps: she can read a page, click a button, answer an email or fill in a search for you. She uses Claude for anything that takes some thought. You can keep using both.</p></details>
+    <details><summary><h3>Why does my Mac say it can’t check the app?</h3></summary><p class="soft">Apple shows that message for apps that aren’t registered with its paid developer program, and Alice isn’t yet. You only have to allow her once, in System Settings under Privacy &amp; Security. The code is public, so you can also read it or build her yourself.</p></details>
+    <details><summary><h3>Which permissions does she ask for?</h3></summary><p class="soft">Microphone and speech, so she can hear you. Accessibility, so she can click and type. Control of Chrome, so she can work in web pages. Contacts, Notes, Messages and Screen Recording come up only if you ask for something that needs them. One step turns on a Chrome option called Allow JavaScript from Apple Events. While it’s on, any app you allow to control Chrome can read and click on your pages.</p></details>
+    <details><summary><h3>Does she work with Safari, Windows or iPhone?</h3></summary><p class="soft">Alice is only for Mac, and her web tasks need Google Chrome. She can still open Safari and your other apps.</p></details>
+    <details><summary><h3>Which languages does she understand?</h3></summary><p class="soft">English, for now.</p></details>
+    <details><summary><h3>Is Alice made by Anthropic?</h3></summary><p class="soft">No. Alice is an independent project that uses Anthropic’s Claude to think. She isn’t made or endorsed by Anthropic, Apple or Google.</p></details>
+    <details><summary><h3>How do I remove her?</h3></summary><p class="soft">Quit Alice and drag her from Applications to the Trash. Her notes about you and her logs are in your Library folder, in Application Support and Logs, under Alice.</p></details>
+  </div>
+</div></section>
+
 <section class="band end"><div class="in">
-  <img src="img/mark.svg" alt="" width="512" height="512">
+  <img src="img/mark.svg" alt="" width="512" height="512" loading="lazy">
   <h2>Say “Alice” and get going.</h2>
   <p>Free beta. Powered by Claude.</p>
   <a class="get" href="https://github.com/FeineCapital/alice/releases/latest/download/Alice.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</a>
 </div></section>
 </main>
-<footer><div class="in"><p>Alice is an independent project. It is not made or endorsed by Anthropic, Apple or Google.</p><span><a href="https://github.com/FeineCapital/alice">GitHub</a><a href="https://github.com/FeineCapital/alice/issues">Report a problem</a><a href="https://github.com/FeineCapital/alice/blob/main/LICENSE">License</a></span></div></footer>
+<footer><div class="in"><p>Alice is an independent project. It is not made or endorsed by Anthropic, Apple or Google.</p><span><a href="https://github.com/FeineCapital/alice">GitHub</a><a href="#privacy">Privacy</a><a href="https://github.com/FeineCapital/alice/issues">Report a problem</a><a href="https://github.com/FeineCapital/alice/blob/main/LICENSE">License</a></span></div></footer>
 
 <script>{
 const $=i=>document.getElementById(i),screen=$('screen'),said=$('said'),word=$('word'),mac=$('mac'),pause=$('pause');
