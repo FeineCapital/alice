@@ -10,7 +10,7 @@ A voice assistant for your Mac. Say "Alice", then keep talking. She stays with y
 - **Starts before you finish.** "Open YouTube and play a song" opens YouTube while you are still on the second half.
 - **Works in Chrome with nothing to install there:** YouTube, SoundCloud, Gmail, X, Discord, and any other page.
 - **Answers in a small bubble:** weather, battery, scores, whatever you ask.
-- **Asks before anything goes out.** Every message, post, delete or payment shows you the exact text and who it goes to, and waits for your OK. She never types passwords or card numbers.
+- **Asks before anything goes out.** Every message, post, delete or payment shows you the exact text and who it goes to, and waits for your OK. If you like, **Send without asking** in settings lets chat messages in Discord and iMessage go right away. Emails, posts, deleting and paying always ask. She never types passwords or card numbers.
 - **Leaves "I am a human" checks to you.** When a site wants a real person, Alice asks you for that one click, then carries on.
 - **Light.** A small native Swift app that sits near zero CPU while it waits. Speech is recognized on your Mac.
 

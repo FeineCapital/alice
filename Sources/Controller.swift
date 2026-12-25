@@ -42,6 +42,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The only way the microphone is ever switched on.
     private func mic(_ m: Listener.Mode) { ear.set(micOff ? .off : m) }
 
+    /// Chat messages go out without asking. Off until the user turns it on in settings; Alice has no way to change it.
+    var autoSend: Bool { get { defaults.bool(forKey: "autoSend") } set { defaults.set(newValue, forKey: "autoSend"); Log.action("send without asking: \(newValue ? "on" : "off")") } }
+    /// The user's own last few sentences.
+    private(set) var said: [String] = []
+
     func applicationDidFinishLaunching(_ n: Notification) {
         // Opened by hand: show the settings. Started at login: stay quiet.
         let e = NSAppleEventManager.shared().currentAppleEvent
@@ -246,6 +251,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The sentence is over: deal with whatever part of it hasn't run yet.
     private func finished(_ text: String) {
+        said = (said + [text]).suffix(6)
         let whole = Live.key(text), nothingYet = live.done.isEmpty
         if nothingYet, Live.stops.contains(whole) { if task != nil { Log.action("task stopped by user"); cancelTask(); rest(); pill.say("Stopped") } else { stop() }; return }
         if nothingYet, handing, Live.goOn.contains(whole) || Live.didIt.contains(whole) { handed = true; return }
@@ -273,6 +279,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func run(_ calls: [Fast.Call], sentence: String) {
+        said = (said + [sentence]).suffix(6)
         site = live.site
         for c in calls {
             // Volume, timers and playback don't disturb a task that is already running.
@@ -445,6 +452,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func answer(_ s: String?) {
         guard let r = reply else { return }
         if isConfirm, let s, s.isEmpty { return }
+        if !isConfirm, let s { said = (said + [s]).suffix(6) }
         reply = nil
         bubble.hide()
         if task != nil { go(.working); watch() } else { rest() }

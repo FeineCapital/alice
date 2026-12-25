@@ -6,6 +6,8 @@ final class Tools {
     unowned let ui: Controller
     let pages = Pages(), ax = AX()
     private var timers: [DispatchSourceTimer] = []
+    /// When text the user didn't say last came in: a page, an email, a chat or a window.
+    private var readOutside = Date.distantPast
     init(_ c: Controller) { ui = c }
 
     private func off<T>(_ f: @escaping () throws -> T) async throws -> T {
@@ -13,7 +15,13 @@ final class Tools {
     }
 
     /// Shows the exact text and recipient. Returns nil when approved, otherwise what to tell Claude.
-    private func confirm(_ verb: String, to: String, text: String) async throws -> String? {
+    private func confirm(_ verb: String, to: String, text: String, chat: Bool = false) async throws -> String? {
+        if verb == "Send", Safety.maySend(on: ui.autoSend, chat: chat, text: text, said: ui.said, readOutside: Date().timeIntervalSince(readOutside) < 600) {
+            try Task.checkCancellation()
+            Log.action("sent without asking: \(to)")
+            ui.bubble.show("\(to): \(text)", autoHide: 4)
+            return nil
+        }
         let head = verb.lowercased() == "send" ? "Send to \(to)" : "\(verb): \(to)"
         switch await ui.confirm(text.isEmpty ? head : "\(head)\n\n\(text)", ok: verb.count > 12 ? "Send" : verb) {
         case .approved: Log.action("approved: \(verb) to \(to)"); if verb == "Send" { ui.pill.say("Sending") }; return nil
@@ -27,6 +35,10 @@ final class Tools {
         let s = { (k: String) in (a[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         let n = { (k: String) in (a[k] as? NSNumber)?.intValue }
         if name != "ask_user" && name != "fail" { Log.action("\(name) " + ["site", "action", "target", "query", "name", "person", "to", "url", "ref", "label", "level", "delta", "minutes"].compactMap { k in a[k].map { "\(k)=\($0)" } }.joined(separator: " ")) }
+        defer {
+            let quiet = name == "site" && ["send", "pause", "resume", "next", "previous", "play", "like", "likes", "skip", "fullscreen"].contains(s("action").lowercased())
+            if ["page_read", "page_act", "app_read", "screenshot", "hand_over", "messages"].contains(name) && s("action") != "send" || name == "site" && !quiet && reads || name == "chrome" && reads { readOutside = Date() }
+        }
         switch name {
         case "site": return try await site(s("site"), s("action").lowercased(), only(a, ["query", "text", "url", "index", "to", "subject", "target", "server"]))
         case "chrome": return try await chrome(s("action"), s("target"), reads)
@@ -98,7 +110,7 @@ final class Tools {
         var approved = false
         if let c = r["confirm"] as? [String: Any], let then = c["then"] as? [String: Any], let next = then["cmd"] as? String {
             let to = c["to"] as? String ?? "", text = c["text"] as? String ?? ""
-            if let no = try await confirm(c["verb"] as? String ?? "Send", to: to, text: text) {
+            if let no = try await confirm(c["verb"] as? String ?? "Send", to: to, text: text, chat: next == "discord.send") {
                 // An unsent message shouldn't stay in the box
                 if next == "discord.send" { _ = try? await pages.call("discord.clear", then["args"] as? [String: Any] ?? [:]) }
                 return no
@@ -275,7 +287,7 @@ final class Tools {
         try await Task.sleep(nanoseconds: 350_000_000)
         let typed = try await off { ax.pendingText() }
         guard typed.contains(text.replacingOccurrences(of: "\n", with: " ").prefix(40)) else { throw Failure("I couldn't confirm the text went into the message box, so nothing was sent.") }
-        if let no = try await confirm("Send", to: "\(box.label.dropFirst(8)) on Discord (\(title.components(separatedBy: "|").last?.trimmingCharacters(in: .whitespaces) ?? ""))", text: typed) { return no }
+        if let no = try await confirm("Send", to: "\(box.label.dropFirst(8)) on Discord (\(title.components(separatedBy: "|").last?.trimmingCharacters(in: .whitespaces) ?? ""))", text: typed, chat: true) { return no }
         try await off { ax.front() }
         guard try await chromeTitle().hasSuffix(title.components(separatedBy: "|").last ?? title), let now = try await field("message ", 1.5), now.label == box.label, try await off({ ax.pendingText() }) == typed else { throw Failure("It changed after you approved it, so nothing was sent.") }
         try AX.key("return")
@@ -325,7 +337,7 @@ final class Tools {
             guard !text.isEmpty else { throw Failure("There's no text to send.") }
             let r = try await Messages.resolve(who)
             let to = r.person.name == r.person.handle ? r.person.name : "\(r.person.name) (\(r.person.handle))"
-            if let no = try await confirm("Send", to: to, text: text) { return no }
+            if let no = try await confirm("Send", to: to, text: text, chat: r.person.name.localizedCaseInsensitiveContains(who) || r.person.handle == who) { return no }
             try await Messages.send(r.person, chat: r.chat, text)
             return "Sent."
         default: throw Failure("Unknown action.")

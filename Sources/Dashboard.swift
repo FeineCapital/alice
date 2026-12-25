@@ -12,7 +12,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private var window: NSWindow?
     private var timer: Timer?
     private let status = NSTextField(labelWithString: ""), spend = NSTextField(labelWithString: ""), chrome = NSTextField(labelWithString: ""), rights = NSTextField(labelWithString: ""), bugs = NSTextField(labelWithString: "")
-    private let mark = Mark(), mic = Toggle(), wake = Toggle(), login = Toggle(), city = NSTextField()
+    private let mark = Mark(), mic = Toggle(), wake = Toggle(), login = Toggle(), auto = Toggle(), city = NSTextField()
     private let models = Segments(Brain.models.map { $0.0.components(separatedBy: " ")[0] }, each: 68)
     private var hotkey: Chip!, chromeOn: Chip!, allow: Chip!, fix: Chip!
     private var missing = "", notice = "", noticeUntil = Date.distantPast
@@ -70,7 +70,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         label(status, Style.sans(13), Style.soft, NSRect(x: 90, y: y + 33, width: Self.W - 90 - Self.margin, height: 18))
         y += 56 + 20
 
-        for (t, a) in [(mic, #selector(flipMic)), (wake, #selector(flipWake)), (login, #selector(flipLogin))] { t.target = self; t.action = a }
+        for (t, a) in [(mic, #selector(flipMic)), (wake, #selector(flipWake)), (login, #selector(flipLogin)), (auto, #selector(flipAuto))] { t.target = self; t.action = a }
         hotkey = chip("", #selector(newHotkey)); hotkey.name = c.hotkeyName
         chromeOn = chip("Turn on", #selector(turnOnChrome)); allow = chip("Allow iMessage", #selector(openAccess)); fix = chip("Fix", #selector(fixThem))
         models.onPick = { [weak self] i in Brain.model = Brain.models[i].1; self?.c.brain.reset(); self?.refresh() }
@@ -84,7 +84,8 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         card([{ row("Microphone", self.mic, tip: "Off means fully off, until you turn it back on.") },
               { row("Answer to \u{201C}Alice\u{201D}", self.wake, tip: "Off means only the hotkey starts it.") },
               { row("Hotkey", self.hotkey, tip: "Click to change it.") },
-              { row("Start at login", self.login) }])
+              { row("Start at login", self.login) },
+              { row("Send without asking", self.auto, tip: "Discord and iMessage only. Emails, posts, deleting and paying always ask.") }])
         card([{ row("Claude model", self.models) },
               { row("Claude key", chip("Change", #selector(self.key))) },
               { row("Cost this month", NSView(), value: self.spend, tip: "An estimate. The Claude Console has the real bill.") },
@@ -118,7 +119,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         mark.look = c.micOff ? .off : .full
         // Line up what is seen with the cards: the shape on light, the tail of the A on dark
         if let v = mark.superview { mark.frame.origin.x = Self.margin + (v.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 2.5 : -4.5) }
-        mic.set(!c.micOff); wake.set(c.wakeOn); login.set(SMAppService.mainApp.status == .enabled)
+        mic.set(!c.micOff); wake.set(c.wakeOn); auto.set(c.autoSend); login.set(SMAppService.mainApp.status == .enabled)
         if hotkey.name != c.hotkeyName { let r = hotkey.frame.maxX; hotkey.name = c.hotkeyName; hotkey.frame = NSRect(x: r - hotkey.fit, y: hotkey.frame.minY, width: hotkey.fit, height: Chip.height) }
         models.chosen = Brain.models.firstIndex { $0.1 == Brain.model } ?? 0
         spend.stringValue = Spend.line
@@ -158,6 +159,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     func pressMic() { mic.performClick(nil) }
     #endif
     @objc private func flipMic() { c.summonMic(on: mic.state == .on); refresh() }
+    @objc private func flipAuto() { c.autoSend = auto.state == .on; if c.autoSend { say("Discord and iMessage now send right away.") }; refresh() }
     @objc private func flipWake() { c.toggleWake(); refresh() }
     @objc private func flipLogin() { c.toggleLogin(); refresh() }
     @objc private func newHotkey() { c.changeHotkey(); refresh() }

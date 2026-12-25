@@ -98,7 +98,7 @@ final class Welcome: NSObject, NSWindowDelegate {
 
         // 3. Who is in charge
         list("You stay in charge", "Alice works in the open, and you can stop her at any time.\nMove the mouse and she pauses.", [
-            ("hand.raised.fill", "Asks before anything goes out", "You see the exact words and who they\u{2019}re for first."),
+            ("hand.raised.fill", "Asks before anything goes out", "You see the words first. You can turn this off for chats."),
             ("mic.slash.fill", "The mic really turns off", "Say \u{201C}turn off\u{201D}, or press \(c.hotkeyName) to switch it on and off."),
             ("lock.fill", "Never types passwords", "Card numbers are off limits too."),
             ("waveform", "Your voice stays on this Mac", "Speech is turned into text here, not online."),

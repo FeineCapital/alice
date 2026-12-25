@@ -105,6 +105,9 @@ enum Messages {
     }
 
     static func send(_ p: Person, chat: String?, _ text: String) async throws {
+        #if TESTCLI
+        print("WOULD SEND to", p.handle, "text:", text); return     // tests never send anything
+        #else
         let since = (try? query("select max(ROWID) r from message").first?["r"] as? Int) ?? nil
         if let chat, !chat.isEmpty {
             try await Mac.osa("on run argv\ntell application \"Messages\" to send (item 1 of argv) to chat id (item 2 of argv)\nend run", [text, chat])
@@ -119,5 +122,6 @@ enum Messages {
                 if r["s"] as? Int == 1 { return }
             }
         }
+        #endif
     }
 }
