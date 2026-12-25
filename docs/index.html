@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Alice for Mac</title>
+<meta name="description" content="Get things done on your Mac, hands-free. Say what you need: email, messages, notes, timers, searches and apps. Free, and powered by Claude.">
+<link rel="canonical" href="https://feinecapital.github.io/alice/">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Alice. Get things done, hands-free.">
+<meta property="og:description" content="A voice assistant for your Mac. Email, messages, notes, timers, searches and apps. Free, and powered by Claude.">
+<meta property="og:url" content="https://feinecapital.github.io/alice/">
+<meta property="og:image" content="https://feinecapital.github.io/alice/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#faf9f5,#262624);--card:light-dark(#fff,#30302e);--well:light-dark(#f0eee6,#1f1e1d);--ink:light-dark(#141413,#faf9f5);--soft:light-dark(#63625c,#b3b0a6);--line:light-dark(#1f1e1d22,#dedcd124);--clay:#d97757;--night:#1f1e1d;
+--serif:Newsreader,ui-serif,"New York",Georgia,serif;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",sans-serif}
+*{box-sizing:border-box;min-width:0;margin:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px;-webkit-text-size-adjust:100%}
+body{background:var(--paper);color:var(--ink);font:17px/1.55 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+img,svg{display:block;max-width:100%}img{height:auto}a{color:inherit}
+h1,h2{font-family:var(--serif);font-weight:500;letter-spacing:-.018em;line-height:1.05;text-wrap:balance;font-variation-settings:"opsz" 32}
+h1{font-size:clamp(42px,6.4vw,80px)}h2{font-size:clamp(34px,4.4vw,54px)}
+h3{font-size:19px;line-height:1.35;font-weight:600}
+p{text-wrap:pretty}.soft{color:var(--soft)}
+.in{max-width:1120px;margin-inline:auto}
+.band{padding:clamp(72px,10vw,136px) max(24px,5vw)}
+:focus-visible{outline:3px solid var(--clay);outline-offset:3px;border-radius:8px}
+
+nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px max(24px,5vw)}
+nav img{height:40px;width:auto}
+nav div{display:flex;align-items:center;gap:clamp(14px,2.6vw,30px);font-size:15px}
+nav div a{text-decoration:none;padding-block:11px}nav div a:hover{text-decoration:underline;text-underline-offset:4px}
+.get{display:inline-flex;align-items:center;gap:12px;background:var(--ink);color:var(--paper);font-weight:600;font-size:18px;line-height:1;text-decoration:none;border-radius:14px;padding:18px 26px 18px 23px;transition:transform .15s,opacity .15s}
+.get:hover{opacity:.88}.get:active{transform:scale(.98)}.get svg{width:21px;height:25px;margin-top:-3px;fill:currentColor}
+
+header{text-align:center;padding:clamp(36px,5.5vw,76px) max(24px,5vw) clamp(56px,6vw,84px)}
+header>p{font-size:clamp(18px,1.8vw,21px);max-width:27em;text-wrap:balance;margin:22px auto 32px}
+.fine{font-size:14.5px;margin-top:18px}
+
+/* The demo: a Mac screen drawn in HTML, with Alice's own pill and bubble */
+.mac{max-width:1120px;margin:clamp(44px,5vw,68px) auto 0;background:#0d0d0c;padding:clamp(7px,1vw,12px);border-radius:clamp(20px,2.4vw,30px);text-align:left}
+.screen{position:relative;height:clamp(430px,52vw,600px);border-radius:clamp(13px,1.6vw,19px);overflow:hidden;background:#d97757;color:#faf9f5}
+.wall{position:absolute;inset:0;width:100%;height:100%}
+.menu{position:absolute;inset:0 0 auto;height:30px;display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:13px;font-weight:500;color:#fff}
+.menu span{display:flex;gap:18px;align-items:center}.menu svg{width:13px;height:16px;fill:#fff}.menu b{font-weight:700}
+.notch{position:absolute;top:-1px;left:50%;translate:-50%;width:clamp(120px,17vw,186px);height:30px;background:#0d0d0c;border-radius:0 0 11px 11px}
+.ui{position:absolute;top:36px;inset-inline:12px;z-index:3;display:grid;justify-items:center;gap:7px}
+.pill,.bub{background:#262624;border:1px solid #dedcd124;box-shadow:0 8px 26px #0000003d;font-size:16px;font-weight:500}
+.pill{display:flex;align-items:center;gap:11px;height:39px;border-radius:20px;padding:0 16px 0 18px}
+.dot{width:28px;height:28px}.dot path{fill:#d97757}.dot line{stroke:#fff;stroke-width:7;stroke-linecap:round;transform-origin:50% 50%;transform-box:fill-box;animation:bar .7s ease-in-out infinite alternate}
+.dot line:nth-of-type(2){animation-delay:-.45s}.dot line:nth-of-type(3){animation-delay:-.2s}.dot line:nth-of-type(4){animation-delay:-.6s}.dot line:nth-of-type(5){animation-delay:-.32s}
+@keyframes bar{from{transform:scaleY(.35)}to{transform:scaleY(1.25)}}
+.quiet .dot line,.stop .dot line{animation:none;transform:scaleY(.4)}
+.bub{display:none;border-radius:20px;padding:7px 20px;max-width:100%}
+.ask{border-radius:16px;padding:16px;width:min(340px,100%)}.ask p+p{margin-top:14px}
+.ask div{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;font-size:14px}.ask i{font-style:normal;border:1px solid #dedcd130;border-radius:9px;padding:4px 14px}.ask i+i{background:#faf9f5;color:#141413;border-color:#faf9f5}
+.win{position:absolute;left:50%;top:122px;bottom:76px;translate:-50%;width:min(620px,88%);display:none;flex-direction:column;background:#faf9f5;color:#141413;border-radius:12px;overflow:hidden;box-shadow:0 22px 60px #0000004d}
+.bar{flex:none;height:40px;display:flex;align-items:center;gap:7px;padding:0 13px;background:#ebe8dd}.bar u{width:11px;height:11px;border-radius:50%;background:#c9c5b6}.bar span{margin-left:10px;flex:1;background:#faf9f5;border-radius:7px;font-size:13px;padding:3px 11px;color:#63625c}
+.vid{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);position:relative;background:#1f1e1d;display:grid;place-items:center;overflow:hidden}.vid svg{height:78%;width:auto}
+.vid s{position:absolute;inset:auto 0 0;height:5px;background:#ffffff30}.vid s:after{content:"";display:block;height:100%;width:0;background:#d97757}
+.song{flex:none;display:flex;justify-content:space-between;gap:12px;padding:11px 15px;font-size:15px;font-weight:600}.song span{font-weight:400;color:#63625c}
+.inbox{list-style:none;padding:0;flex:1;min-height:0;overflow:hidden}.inbox li{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:14px;padding:14px 18px;border-bottom:1px solid #1f1e1d17;font-size:15px}.inbox li>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.inbox b{font-weight:600}.inbox .read b{font-weight:400}.inbox .read{color:#63625c;background:#f5f3ec}
+.sheet{flex:1;padding:clamp(20px,3.4vw,38px) clamp(20px,4vw,44px);font:500 clamp(24px,3vw,34px)/1.25 var(--serif)}
+.said{position:absolute;inset:auto 0 20px;text-align:center;z-index:4;padding:0 14px}
+.said span{display:inline-block;background:#faf9f5;color:#141413;border-radius:22px;padding:9px 20px;font-size:clamp(16px,1.7vw,19px);line-height:1.4;font-weight:500;box-shadow:0 8px 26px #00000030}
+.said span:empty{visibility:hidden}
+.on-mail .mail,.on-web .web,.on-note .paper{display:flex;animation:pop .22s ease-out}
+.on-play .vid s:after{width:46%;transition:width 6s linear}.on-play .disc{animation:spin 5s linear infinite;transform-origin:50% 50%;transform-box:fill-box}
+.on-ans .ans,.on-ask .ask{display:block;animation:pop .22s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(-6px)}}@keyframes spin{to{transform:rotate(1turn)}}
+.stop .screen *{animation-play-state:paused!important}
+.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:22px 0 0}
+.tabs button{font:500 15px/1 var(--sans);color:var(--ink);background:none;border:1px solid var(--line);border-radius:22px;padding:14px 19px;min-height:44px;cursor:pointer}
+.tabs button:hover{background:var(--well)}.tabs [aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#pause{border-color:transparent;color:var(--soft);padding-inline:10px}
+
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(44px,7vw,104px);align-items:center}
+.two h2+p{margin-top:22px;font-size:19px;max-width:29em}
+.list{list-style:none;padding:0;margin-top:34px;display:grid;gap:20px}.list li{border-top:1px solid var(--line);padding-top:18px}
+.clay{background:var(--clay);color:#1b1310;overflow:hidden}
+.clay h2{max-width:11em}
+.talk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px clamp(24px,4vw,56px);margin-top:clamp(44px,5vw,68px)}
+.talk h3{margin-bottom:14px}.talk p{background:#262624;color:#faf9f5;border-radius:22px;padding:10px 19px;width:fit-content;font-size:16px;line-height:1.4;font-weight:500;margin-top:8px}
+.shot{background:var(--well);border-radius:28px;padding:clamp(28px,5vw,64px) clamp(20px,5vw,64px) 0;overflow:hidden;height:clamp(440px,48vw,580px)}
+.shot img{width:460px;max-width:100%;margin-inline:auto;border-radius:14px 14px 0 0;box-shadow:0 18px 60px #0000002b}
+.steps{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,56px);margin-top:clamp(40px,5vw,64px)}
+.steps b{display:block;font:500 46px/1 var(--serif);color:var(--clay);margin-bottom:18px}.steps p{margin-top:10px;color:var(--soft)}
+.need{margin-top:52px;border-top:1px solid var(--line);padding-top:24px;color:var(--soft);max-width:none}
+.end{background:var(--night);color:#faf9f5;overflow:hidden;text-align:center}.end .get{background:#faf9f5;color:#141413}.end img{width:clamp(150px,19vw,230px);margin:0 auto 40px}.end p{color:#b3b0a6;margin:20px auto 34px}
+footer{background:var(--night);color:#b3b0a6;font-size:14.5px;padding:0 max(24px,5vw) 44px}
+footer .in{border-top:1px solid #dedcd124;padding-top:28px;display:flex;flex-wrap:wrap;gap:14px 40px;justify-content:space-between}footer span{display:flex;flex-wrap:wrap;gap:4px 24px}footer a{padding-block:4px}
+@media(max-width:820px){.two,.steps{grid-template-columns:minmax(0,1fr)}.talk{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.flip>:first-child{order:2}}
+@media(max-width:560px){nav .hide,.menu .hide{display:none}.talk{grid-template-columns:minmax(0,1fr)}.inbox li{grid-template-columns:minmax(0,1fr);gap:0;padding:9px 15px}.win{bottom:92px}.said{bottom:22px}nav img{height:34px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol></svg>
+
+<nav aria-label="Main">
+  <a href="#top" aria-label="Alice, top of the page"><picture><source srcset="img/logo-for-dark.svg" media="(prefers-color-scheme:dark)"><img src="img/logo-for-light.svg" alt="Alice"></picture></a>
+  <div><a class="hide" href="#tasks">What she does</a><a class="hide" href="#safe">Safety</a><a class="hide" href="#install">Install</a><a href="https://github.com/FeineCapital/alice">GitHub</a></div>
+</nav>
+
+<main id="top">
+<header>
+  <h1>Get things done, hands-free.</h1>
+  <p class="soft">Alice runs your Mac by voice. Say what you need, and she opens it, writes it, finds it or sets it for you.</p>
+  <a class="get" href="https://github.com/FeineCapital/alice/releases/latest/download/Alice.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</a>
+  <p class="fine soft" id="fine">Free beta. Powered by Claude. For Macs with an M1 or newer.</p>
+
+  <div class="mac" id="mac">
+    <div class="screen on-mail" id="screen" role="img" aria-label="A Mac screen. Someone says “Open Gmail and set a timer for twenty minutes”. Gmail opens and the timer is set.">
+      <svg class="wall" viewBox="0 0 1100 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="1100" height="600" fill="#d97757"/><path d="M-60 360C120 210 330 250 520 340S900 470 1180 300V640H-60Z" fill="#cc6748"/><path d="M-60 500C160 390 380 420 620 480S960 560 1180 440V640H-60Z" fill="#b95638"/><circle cx="905" cy="172" r="84" fill="#f0b49d"/></svg>
+      <div class="menu"><span><svg aria-hidden="true"><use href="#apple"/></svg><b class="hide">Finder</b></span><span>9:41</span></div>
+      <div class="notch"></div>
+      <div class="ui">
+        <div class="pill"><span id="word">Listening</span><svg class="dot" viewBox="0 0 100 100"><path d="M47 9C65 8 78 20 86 37S94 63 84 74 61 93 47 92 15 76 12 58 22 10 47 9Z"/><line x1="26" y1="42" x2="26" y2="58"/><line x1="38" y1="34" x2="38" y2="66"/><line x1="50" y1="30" x2="50" y2="70"/><line x1="62" y1="34" x2="62" y2="66"/><line x1="74" y1="42" x2="74" y2="58"/></svg></div>
+        <div class="bub ans">It’s 77° and clear in Miami.</div>
+        <div class="bub ask"><p>Send to Sam</p><p>Friday works for me. See you then.</p><div><i>Cancel</i><i>Send</i></div></div>
+      </div>
+      <div class="win mail"><div class="bar"><u></u><u></u><u></u><span>mail.google.com</span></div><ul class="inbox"><li><b>Sam Rivera</b><span><b>Lunch on Friday?</b> Does noon still work for you</span></li><li><b>Priya Shah</b><span><b>Slides for Monday</b> Here’s the latest version</span></li><li class="read"><b>Building office</b><span>Package at the front desk</span></li><li class="read"><b>Jordan Lee</b><span>Notes from this morning</span></li><li class="read"><b>Dana Cole</b><span>Photos from the weekend</span></li></ul></div>
+      <div class="win web"><div class="bar"><u></u><u></u><u></u><span>youtube.com</span></div><div class="vid"><svg viewBox="0 0 200 200"><g class="disc"><circle cx="100" cy="100" r="92" fill="#0f0f0e"/><g fill="none" stroke="#3a3936" stroke-width="1.5"><circle cx="100" cy="100" r="80"/><circle cx="100" cy="100" r="68"/><circle cx="100" cy="100" r="56"/></g><path d="M100 20A80 80 0 0 1 157 43L139 61A55 55 0 0 0 100 45Z" fill="#ffffff17"/><circle cx="100" cy="100" r="36" fill="#d97757"/><path d="M100 72a28 28 0 0 1 26 18" fill="none" stroke="#faf9f5" stroke-width="4" stroke-linecap="round"/><circle cx="100" cy="100" r="5" fill="#0f0f0e"/></g></svg><s></s></div><div class="song">Lofi to work to<span>Playing</span></div></div>
+      <div class="win paper"><div class="bar"><u></u><u></u><u></u><span>Notes</span></div><div class="sheet"><p>Call the dentist tomorrow</p></div></div>
+      <div class="said"><span id="said">Open Gmail and set a timer for twenty minutes</span></div>
+    </div>
+  </div>
+  <div class="tabs" id="tabs"><button type="button" aria-pressed="true">Start work</button><button type="button" aria-pressed="false">Answer an email</button><button type="button" aria-pressed="false">Take a note</button><button type="button" aria-pressed="false">Ask something</button><button type="button" aria-pressed="false">Play music</button><button type="button" id="pause">Pause</button></div>
+</header>
+
+<section class="band clay" id="tasks"><div class="in">
+  <h2>Hand off the small stuff.</h2>
+  <div class="talk">
+    <div><h3>Email and chat</h3><p>Read my unread email</p><p>Reply that Friday works for me</p><p>Tell the chat I’m on my way</p></div>
+    <div><h3>Your day</h3><p>Open my calendar</p><p>Set a timer for twenty minutes</p><p>Take a note, call the dentist</p></div>
+    <div><h3>Everything in between</h3><p>Look up standing desks on Amazon</p><p>Drag that photo into Pictures</p><p>Play some lofi</p></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="in two">
+  <div>
+    <h2>Skip the clicking around.</h2>
+    <p class="soft">Every quick task usually costs you a new tab, a few clicks and your train of thought. With Alice it costs one sentence.</p>
+  </div>
+  <ul class="list" style="margin:0">
+    <li><h3>She starts before you finish</h3><p class="soft">Say “open Gmail” and it’s opening while you’re still on the second half.</p></li>
+    <li><h3>Several tasks, one sentence</h3><p class="soft">“Open my calendar, set a timer and play some lofi.” She does each one.</p></li>
+    <li><h3>No keyboard needed</h3><p class="soft">Say “Alice” once, then keep talking. She stays with you until you say “turn off”.</p></li>
+  </ul>
+</div></section>
+
+<section class="band" id="safe" style="background:var(--well)"><div class="in two">
+  <div>
+    <h2>Nothing goes out without you.</h2>
+    <p class="soft">Before Alice sends, posts, deletes or pays, she shows you exactly what and to whom. Then she waits for you to say “send”.</p>
+  </div>
+  <ul class="list" style="margin:0">
+    <li><h3>Your call on chat</h3><p class="soft">You can let Discord and iMessage messages go right away. It’s off until you turn it on.</p></li>
+    <li><h3>No passwords, no card numbers</h3><p class="soft">She never types them. You do that part yourself.</p></li>
+    <li><h3>“Turn off” means off</h3><p class="soft">The microphone shuts down completely. Control+J brings her back.</p></li>
+  </ul>
+</div></section>
+
+<section class="band"><div class="in two flip">
+  <div class="shot"><picture><source srcset="img/settings-dark.png" media="(prefers-color-scheme:dark)"><img src="img/settings-light.png" width="920" height="1376" alt="Alice’s settings: microphone, hotkey, Claude model and cost this month"></picture></div>
+  <div>
+    <h2>Small, quiet, and all in one window.</h2>
+    <p class="soft">Alice is a native Mac app that sits under the notch and does almost nothing until you talk.</p>
+    <ul class="list">
+      <li><h3>Your voice stays on your Mac</h3><p class="soft">Speech becomes text right there. Those words, and the page or window a task needs, go to Claude.</p></li>
+      <li><h3>You can see what it costs</h3><p class="soft">Alice is free. You use your own Claude key and pay Anthropic for what you use.</p></li>
+      <li><h3>One-click updates</h3><p class="soft">When there’s a new version, a button shows up in settings.</p></li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band" id="install" style="background:var(--well)"><div class="in">
+  <h2>Set up in a few minutes.</h2>
+  <ol class="steps">
+    <li><b>1</b><h3>Download and drag</h3><p>Open Alice.dmg and drag Alice onto Applications.</p></li>
+    <li><b>2</b><h3>Let your Mac open her</h3><p>The first time, macOS says it can’t check the app, because Alice isn’t registered with Apple yet. Click Done, then go to System Settings, Privacy &amp; Security, and click Open Anyway.</p></li>
+    <li><b>3</b><h3>Add your Claude key</h3><p>Get one from <a href="https://platform.claude.com/settings/keys">Claude’s developer site</a>. It’s kept in your Mac’s Keychain. A short walkthrough covers the rest.</p></li>
+  </ol>
+  <p class="need">You need a Mac with an M1 or newer, macOS 14 or later, and Google Chrome. The code is public, so you can <a href="https://github.com/FeineCapital/alice">read it or build it yourself</a>.</p>
+</div></section>
+
+<section class="band end"><div class="in">
+  <img src="img/mark.svg" alt="" width="512" height="512">
+  <h2>Say “Alice” and get going.</h2>
+  <p>Free beta. Powered by Claude.</p>
+  <a class="get" href="https://github.com/FeineCapital/alice/releases/latest/download/Alice.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</a>
+</div></section>
+</main>
+<footer><div class="in"><p>Alice is an independent project. It is not made or endorsed by Anthropic, Apple or Google.</p><span><a href="https://github.com/FeineCapital/alice">GitHub</a><a href="https://github.com/FeineCapital/alice/issues">Report a problem</a><a href="https://github.com/FeineCapital/alice/blob/main/LICENSE">License</a></span></div></footer>
+
+<script>{
+const $=i=>document.getElementById(i),screen=$('screen'),said=$('said'),word=$('word'),mac=$('mac'),pause=$('pause');
+const tabs=[...$('tabs').children].filter(b=>b!==pause),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// Each number is how many words have been said when that thing happens
+const scenes=[
+ {say:'Open Gmail and set a timer for twenty minutes',at:{2:'on-mail'},end:'Timer set',tell:'Someone says “Open Gmail and set a timer for twenty minutes”. Gmail opens at the word Gmail, then the timer is set.'},
+ {say:'Tell Sam Friday works for me',at:{6:'on-ask'},before:'on-mail',then:'Send',tell:'Someone answers an email out loud. Alice shows the reply with Cancel and Send, and waits until they say send.'},
+ {say:'Take a note, call the dentist tomorrow',at:{7:'on-note'},end:'Note saved',tell:'Someone says “Take a note, call the dentist tomorrow”, and it is saved in Notes.'},
+ {say:'What’s the weather?',at:{3:'on-ans'},tell:'Someone asks for the weather, and the answer shows under the notch.'},
+ {say:'Play some lofi',at:{3:'on-web on-play'},tell:'Someone says “Play some lofi”, and music starts.'}];
+let now=0,auto=!still,stopped=false,queue=[],timer=0;
+const next=()=>{clearTimeout(timer);if(stopped||!queue.length)return;const [ms,f]=queue[0];timer=setTimeout(()=>{queue.shift();f();next()},ms)};
+function play(i){
+  now=i;const s=scenes[i],w=s.say.split(' ');tabs.forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
+  screen.className='screen '+(s.before||'');word.textContent='Listening';said.textContent='';screen.setAttribute('aria-label','A Mac screen. '+s.tell);queue=[];
+  if(still){said.textContent=s.say;screen.classList.add(...Object.values(s.at).join(' ').split(' '));if(s.end)word.textContent=s.end;return}
+  w.forEach((_,k)=>queue.push([k?270:700,()=>{said.textContent=w.slice(0,k+1).join(' ');const e=s.at[k+1];if(e)screen.classList.add(...e.split(' '))}]));
+  if(s.end)queue.push([450,()=>word.textContent=s.end]);
+  if(s.then)queue.push([1900,()=>{said.textContent=s.then}],[450,()=>{screen.classList.remove('on-ask');word.textContent='Sending'}]);
+  queue.push([1500,()=>screen.classList.add('quiet')],[s.then?900:2300,()=>{if(auto)play((now+1)%scenes.length)}]);next()
+}
+const hold=v=>{stopped=v;mac.classList.toggle('stop',v);next()};
+let paused=false;
+tabs.forEach((b,i)=>b.onclick=()=>{auto=false;paused=false;pause.textContent='Pause';hold(false);play(i)});
+pause.onclick=()=>{paused=!paused;pause.textContent=paused?'Resume':'Pause';if(!paused&&!queue.length){auto=true;play((now+1)%scenes.length)}hold(paused)};
+if(still)pause.hidden=true;else{play(0);new IntersectionObserver(e=>{if(!paused)hold(!e[0].isIntersecting)}).observe(mac)}
+if(!/Mac/.test(navigator.platform||'')||navigator.maxTouchPoints>1)$('fine').textContent='Alice runs on a Mac with an M1 or newer. Open this page there to download her.';
+}</script>
+</body>
+</html>
