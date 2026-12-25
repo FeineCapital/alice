@@ -48,13 +48,14 @@ A copy you build can also repair itself: say "fix it" after something goes wrong
 | "Play the second one", "pause", "next song" | Works without saying the name again |
 | "Open the Lighthouse server and say hey everyone" | Writes the message, then waits for you to say "send" |
 | "What's the weather tomorrow?" | Answers in the bubble |
+| "Remember that I take the train to work" | Keeps it for next time. See or change it all in settings, under Memory |
 | "Turn off" | The microphone shuts off completely. Control+J brings Alice back |
 
 Click the notch, the dot or the app icon for settings.
 
 ## What leaves your Mac
 
-Your words, as text, and the page or window Alice needs for a task go to Anthropic's API. Weather sends a city to Open-Meteo. If you press **Report a bug**, you see exactly what goes to the developer before you send it. Alice asks GitHub a few times a day whether there is a new version. Nothing else is collected. The action log and bug reports stay on your Mac, unless you tell Alice to "fix it", which sends the latest reports and this source code to Anthropic.
+Your words, as text, and the page or window Alice needs for a task go to Anthropic's API. What you ask Alice to remember stays in a file on your Mac and goes to Anthropic with your requests. Weather sends a city to Open-Meteo. If you press **Report a bug**, you see exactly what goes to the developer before you send it. Alice asks GitHub a few times a day whether there is a new version. Nothing else is collected. The action log and bug reports stay on your Mac, unless you tell Alice to "fix it", which sends the latest reports and this source code to Anthropic.
 
 ## The code
 

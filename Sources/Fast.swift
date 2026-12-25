@@ -25,6 +25,13 @@ enum Fast {
             if let r = raw.range(of: t, options: .caseInsensitive) { return ("note", ["text": String(raw[r])]) }
             return ("note", ["text": t])
         }
+        // Kept in the user's own words, like a note.
+        if m("what do you (?:remember|know)(?: about me)?|(?:show|open)(?: me)?(?: up)? (?:your |my )?memory|what's in your memory") != nil { return ("memory", [:]) }
+        if m("forget everything(?: you know| you remember)?(?: about me)?|clear your memory|erase your memory") != nil { return ("forget", ["about": "everything"]) }
+        if let g = m("forget (?:that|about) (.+)") { return ("forget", ["about": g[0]]) }
+        if let g = m("remember(?: that)? (.+)"), g[0].range(of: "^(?:to|when|how|what|who|where|why|if|me|it|this|that|the time|last)\\b", options: .regularExpression) == nil {
+            return ("remember", ["fact": raw.range(of: g[0], options: [.caseInsensitive, .backwards]).map { String(raw[$0]) } ?? g[0]])
+        }
         if s.range(of: "\\b(and|then|after|but)\\b", options: .regularExpression) != nil, m("play .+ on (?:soundcloud|youtube)|(?:search|find|look up|look for) .+") == nil { return nil }
 
         if let a = Answers.match(s) { return a }

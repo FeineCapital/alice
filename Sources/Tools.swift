@@ -30,6 +30,23 @@ final class Tools {
         }
     }
 
+    /// What the screen looks like after a step, so Claude doesn't have to ask for it separately. Nil when the step didn't happen.
+    func look(after name: String, _ did: Any) async -> [[String: Any]]? {
+        guard let t = did as? String, ["Clicked.", "Drawn.", "Done."].contains(t) || t.hasPrefix("Dragged."), ["click_at", "drag", "draw", "app_act"].contains(name) else { return nil }
+        await ax.settle()
+        guard !Task.isCancelled else { return nil }
+        let ax = ax
+        if name == "app_act" {
+            guard let r = try? await off({ try ax.read(nil, again: true) }) else { return nil }
+            readOutside = Date()
+            let front = NSWorkspace.shared.frontmostApplication, other = front != nil && front != ax.app && front != .current ? "\n(\(front?.localizedName ?? "Another app") is in front now.)" : ""
+            return [["type": "text", "text": "\(t) Now:\n\(r)\(other)"]]
+        }
+        guard let d = try? await ax.screenshot() else { return nil }
+        readOutside = Date()
+        return [["type": "text", "text": "\(t) The screen now:"], ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d]]]
+    }
+
     /// `reads`: the caller wants to see what a page looks like after opening it.
     func run(_ name: String, _ a: [String: Any], reads: Bool = false) async throws -> Any {
         let s = { (k: String) in (a[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
@@ -73,6 +90,18 @@ final class Tools {
             }
             return try await Answers.weather(Answers.home!, day: s("day"))
         case "note": try await Mac.note(s("text")); ui.pill.say("Note saved"); return "Saved."
+        case "remember":
+            if reads, !Memory.wasAsked(ui.said) { throw Failure("Only save something when the user asks you to remember it.") }
+            try Memory.add(s("fact")); ui.pill.say("Got it"); return "Saved."
+        case "forget":
+            if reads, ui.said.suffix(3).joined(separator: " ").range(of: "\\b(forget|remove|delete|erase|clear)\\b", options: [.regularExpression, .caseInsensitive]) == nil { throw Failure("Only take something out when the user asks.") }
+            if s("about") == "everything" {
+                guard !Memory.facts.isEmpty else { ui.pill.say("Nothing saved"); return "Nothing was saved." }
+                if let no = try await confirm("Forget", to: "everything I remember about you", text: "") { return no }
+                Memory.facts = []
+            } else { try Memory.drop(s("about")) }
+            ui.pill.say("Forgotten"); return "Forgotten."
+        case "memory": ui.memory.show(); return "Opened."
         case "messages": return try await messages(s("action"), s("person"), s("text"))
         case "app_read":
             let ax = ax, app = s("app"); return try await off { try ax.read(app.isEmpty ? nil : app) }

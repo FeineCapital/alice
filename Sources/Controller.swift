@@ -14,6 +14,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var welcome = Welcome(self)
     private(set) lazy var report = Report(self)
     private(set) lazy var updater = Updater(self)
+    let memory = MemoryWindow()
     private(set) lazy var dash = Dashboard(self)
     var talking: Bool { session }
     private(set) var state = State.idle

@@ -92,13 +92,14 @@ final class AX {
         return names.indices.map { ($0, score(names[$0])) }.max { $0.1 < $1.1 }.flatMap { $0.1 >= 0.6 ? $0.0 : nil }
     }
 
-    func read(_ name: String?) throws -> String {
+    /// `again`: stay with the app read last, even when another one is in front.
+    func read(_ name: String?, again: Bool = false) throws -> String {
         try Self.requireTrust()
         let me = ProcessInfo.processInfo.processIdentifier
         if let name {
             guard let u = Mac.findApp(name), let a = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.path == u.path }) else { throw Failure("\(name) isn't running. Open it first.") }
             app = a
-        } else { app = NSWorkspace.shared.frontmostApplication }
+        } else if !again || app?.isTerminated != false { app = NSWorkspace.shared.frontmostApplication }
         guard let app, app.processIdentifier != me else { throw Failure("No app in front.") }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 1)
@@ -309,6 +310,27 @@ final class AX {
         shotScale = s; shotOrigin = d.frame.origin
         guard let j = NSBitmapImageRep(cgImage: img).representation(using: .jpeg, properties: [.compressionFactor: 0.6]) else { throw Failure("Screenshot failed.") }
         return j.base64EncodedString()
+    }
+    /// Waits until the screen stops changing, for a second at most, so the next look isn't of something half open.
+    func settle() async {
+        let end = Date().addingTimeInterval(1)
+        try? await Task.sleep(nanoseconds: 180_000_000)
+        guard CGPreflightScreenCaptureAccess(), let c = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+              let d = c.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? c.displays.first else { try? await Task.sleep(nanoseconds: 200_000_000); return }
+        let mine = c.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        let f = SCContentFilter(display: d, excludingApplications: mine, exceptingWindows: []), cfg = SCStreamConfiguration()
+        cfg.width = 240; cfg.height = max(1, 240 * d.height / max(1, d.width)); cfg.showsCursor = false
+        var last: [UInt8]?
+        while Date() < end, !Task.isCancelled {
+            guard let i = try? await SCScreenshotManager.captureImage(contentFilter: f, configuration: cfg), let raw = i.dataProvider?.data as Data? else { return }
+            let now = [UInt8](raw)
+            if let l = last, l.count == now.count {
+                var off = 0
+                for k in stride(from: 0, to: now.count, by: 4) where abs(Int(now[k]) - Int(l[k])) > 16 { off += 1 }
+                if off * 1000 < now.count / 4 { return }      // under 0.1% changed, such as a blinking cursor
+            }
+            last = now; try? await Task.sleep(nanoseconds: 70_000_000)
+        }
     }
     func point(_ x: Int, _ y: Int) -> CGPoint { CGPoint(x: shotOrigin.x + CGFloat(x) / shotScale, y: shotOrigin.y + CGFloat(y) / shotScale) }
 }

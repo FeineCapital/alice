@@ -97,7 +97,8 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         card([{ row("Claude model", self.models) },
               { row("Claude key", chip("Change", #selector(self.key))) },
               { row("Cost this month", NSView(), value: self.spend, tip: "An estimate. The Claude Console has the real bill.") },
-              { row("City for weather", well) }])
+              { row("City for weather", well) },
+              { row("Memory", chip("Open", #selector(self.openMemory)), tip: "What Alice remembers about you.") }])
         card([{ row("Chrome control", self.chromeOn, value: self.chrome, tip: "Lets Alice read and click inside pages.") },
               { row("Permissions", self.allow, value: self.rights) },
               { row("Something wrong?", chip("Report a bug", #selector(self.report))) }])
@@ -176,6 +177,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     @objc private func reports() { c.openBugs() }
     @objc private func report() { c.report.show() }
     @objc private func installUpdate() { c.updater.install() }
+    @objc private func openMemory() { c.memory.show() }
     @objc private func tour() { window?.close(); c.tour() }
     @objc private func openLog() { c.openLog() }
     @objc private func quitApp() { c.quit() }

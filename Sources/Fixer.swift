@@ -99,7 +99,10 @@ final class Fixer {
     /// Returns what to tell the user when there is no fix to install.
     func work(_ brain: Brain) async -> String? {
         guard !busy else { return "I'm already working on it." }
-        let reports = Array(Bugs.open().suffix(3))
+        // Only what went wrong lately. Older reports are often about things that have been fixed since.
+        func when(_ u: URL) -> Date { (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
+        let all = Bugs.open(), newest = all.last.map(when) ?? .distantPast
+        let reports = Array(all.filter { newest.timeIntervalSince(when($0)) < 1800 }.suffix(3))
         guard !reports.isEmpty else { return "There are no saved bugs." }
         guard let src = source?.appendingPathComponent("Sources"), let names = try? FileManager.default.contentsOfDirectory(atPath: src.path).filter({ $0.hasSuffix(".swift") }).sorted(), !names.isEmpty else {
             return "I can't read my source code. Keep the folder you built me from where it was, and allow Alice to read it."

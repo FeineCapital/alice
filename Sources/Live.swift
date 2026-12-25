@@ -113,7 +113,7 @@ struct Live {
             let w = Self.plain(words[i]), join = Self.joiners.contains(w)
             let points = !join && pointing(i)
             guard join || points || Self.verbs.contains(w) else { continue }
-            guard let c = Fast.match(text(a, i), site: site, exact: !final), c.tool != "note", c.input["action"] as? String != "send" else { continue }
+            guard let c = Fast.match(text(a, i), site: site, exact: !final), !["note", "remember", "forget"].contains(c.tool), c.input["action"] as? String != "send" else { continue }
             if points { return fire(c, i) }
             if join {
                 var n = i; while n < words.count, Self.joiners.contains(Self.plain(words[n])) { n += 1 }
@@ -123,7 +123,7 @@ struct Live {
         }
         guard let c = Fast.match(text(a, words.count), site: site, exact: !final) else { return nil }
         if Self.instant(c) || final || stable && Self.early(c) { return fire(c, words.count) }
-        if settled, !["note", "my_city"].contains(c.tool), c.input["action"] as? String != "send", !Self.dangling(text(a, words.count)) { let f = fire(c, words.count); guessed = true; return f }
+        if settled, !["note", "my_city", "remember", "forget", "memory"].contains(c.tool), c.input["action"] as? String != "send", !Self.dangling(text(a, words.count)) { let f = fire(c, words.count); guessed = true; return f }
         return nil
     }
 

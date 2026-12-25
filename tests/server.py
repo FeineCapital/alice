@@ -1,3 +1,4 @@
+import time
 """Local test server: a fake message page and a scripted Claude. Usage: server.py PORT"""
 import http.server, json, sys
 PAGE = """<title>Chat with Sam</title><h1>Sam</h1><p>Hi there</p>
@@ -33,7 +34,12 @@ window.P=[];let g=c.getContext('2d'),d=0,n=0;g.lineWidth=2;c.onpointerdown=e=>{d
             n = len(m) // 2
             e = [{"file": "Safety.swift", "old": "enum Safety", "new": "enum Safety2"}, {"file": "Fast.swift", "old": "enum Fast {", "new": "enum Fast { let"}, {"file": "Fast.swift", "old": "enum Fast {", "new": "enum Fast {  // fixed"}][n]
             return s.out(200, "application/json", json.dumps(tool("propose_fix", {"can_fix": True, "summary": "Test fix.", "edits": [e]}, "f%d" % n)).encode())
-        if txt and "slow" in txt: import time; time.sleep(3)
+        if txt and "asked you to remember" in txt: print("  MEMORY SENT:", txt.split("asked you to remember:")[1].strip()[:200], flush=True)
+        c = last[-1].get("content"); print("  GOT", [x["type"] for x in c] if isinstance(c, list) else "words only", time.strftime("%X"), flush=True)
+        if txt and txt.startswith("tap "): x, y = txt.split()[1:3]; return s.out(200, "application/json", json.dumps(tool("click_at", {"x": int(x), "y": int(y), "label": "Card"}, "k1")).encode())
+        if txt and txt.startswith("window keys"): return s.out(200, "application/json", json.dumps(tool("app_read", {"app": "Finder"}, "w1")).encode())
+        if not txt and last[-1]["tool_use_id"] == "w1" and not last[-1].get("is_error"): return s.out(200, "application/json", json.dumps(tool("app_act", {"action": "key", "text": "escape"}, "w2")).encode())
+        if txt and "slow" in txt: time.sleep(3)
         if txt and "bad key" in txt: return s.out(401, "application/json", b'{"error":{"message":"no"}}')
         if txt and "act" in txt: j = tool("page_read", {}, "t1")
         elif txt and "send hi" in txt: j = tool("page_act", {"action": "type", "ref": 4, "text": "hi sam", "approved": {"to": "x", "text": "hi sam"}}, "t2")

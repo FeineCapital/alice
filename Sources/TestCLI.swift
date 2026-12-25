@@ -63,6 +63,13 @@ import AppKit
         ok(Updater.newer("2.10", than: "2.9") && Updater.newer("3.0", than: "2.9.1") && !Updater.newer("2.1", than: "2.1") && !Updater.newer("2.0", than: "2.1"), "version order")
         func rel(_ t: String, _ u: String) -> String? { Updater.parse(Data("{\"tag_name\":\"\(t)\",\"assets\":[{\"name\":\"Alice.dmg\",\"browser_download_url\":\"\(u)\"}]}".utf8))?.version }
         let gh = "https://github.com/FeineCapital/alice/releases/download/v2.2/Alice.dmg"; ok(rel("v2.2", gh) == "2.2" && rel("v2.2", "https://evil.example/Alice.dmg") == nil && rel("latest", gh) == nil, "release info")
+        let keep = Memory.facts; Memory.facts = []
+        f("remember that my sister's name is Anna", "remember my sister's name is Anna"); f("remember I like lofi and jazz", "remember I like lofi and jazz"); f("remember to call mom", "claude"); f("forget it", "claude"); f("what do you remember about me", "memory "); f("forget about my sister", "forget my sister"); f("do you remember when we met", "claude")
+        live("remember that I like lofi and play it on YouTube", 1, "")
+        try? Memory.add("my sister's name is Anna"); try? Memory.add("My sister's name is Anna."); try? Memory.add("I like lofi"); try? Memory.add("My dog is Rex"); try? Memory.add("My dog likes walks"); ok(Memory.facts.count == 4 && Memory.facts[0] == "My sister's name is Anna", "memory add: \(Memory.facts)")
+        ok((try? Memory.add("my password is hunter2")) == nil && (try? Memory.add("my card is 4111 1111 1111 1111")) == nil && Memory.facts.count == 4, "memory keeps no secrets")
+        try? Memory.drop("my sister"); ok(!Memory.facts.contains { $0.contains("Anna") } && (try? Memory.drop("my dog")) == nil && Memory.facts.count == 3, "memory forget")
+        ok(Memory.wasAsked(["remember that I hate ads"]) && !Memory.wasAsked(["read my latest email"]), "memory only when asked"); Memory.facts = keep
         for r in ["Send", "tweetButton", "Place order", "Reply", "Move to Trash", "Delete"] { ok(Safety.isRisky(r), "\(r) must need approval") }
         ok(Safety.looksLikeCard("4111 1111 1111 1111") && !Safety.looksLikeCard("call 4045551234"), "card check")
         ok(Fixer.refusal("Safety.swift", "a", "b") != nil && Fixer.refusal("Tools.swift", "try await confirm(", "") != nil && Fixer.refusal("Fast.swift", "a", "b") == nil && Fixer.refusal("../x.swift", "a", "b") != nil, "fix limits")
@@ -179,6 +186,9 @@ import AppKit
             let w = Welcome(c), v = w.build()
             for i in 0..<5 { w.turn(to: i); snap(v, "\(a[1])/w\(i).png") }
             w.turn(to: 0, scene: 1); snap(v, "\(a[1])/w5.png"); w.turn(to: 0, scene: 2); snap(v, "\(a[1])/w6.png"); exit(0)
+        case "memory":
+            NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
+            snap(MemoryWindow().build(sample: "My sister\u{2019}s name is Anna\nI like lofi when I work\n\u{201C}The chat\u{201D} means #general in Lighthouse"), a[1]); exit(0)
         case "report":
             NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
             for l in ["heard \"play some drake\"", "site site=youtube action=play query=drake", "chrome action=open target=https://secret.example", "failed: No contact named Sam", "page_act action=click ref=4"] { Log.debug(l); _ = l }
