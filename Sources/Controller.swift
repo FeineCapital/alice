@@ -417,6 +417,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return false
     }
 
+    /// Alice is moving the mouse herself, so that shouldn't count as the user taking over.
+    func moving(_ secs: Double) { watchStart = Date().addingTimeInterval(secs); watchMouse = NSEvent.mouseLocation }
     private func watch() { watchStart = Date().addingTimeInterval(0.6); watchMouse = NSEvent.mouseLocation }
 
     private func checkpoint() async throws {

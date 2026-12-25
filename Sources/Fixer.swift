@@ -60,7 +60,7 @@ final class Fixer {
 
     /// These are never changed automatically, and neither is any line that touches sending, approval, keys or running programs.
     static let lockedFiles: Set<String> = ["Safety.swift", "Fixer.swift", "Keychain.swift", "Report.swift", "Pages.swift", "TestCLI.swift"]
-    static let lockedWords = ["AliceReports", "Report.", "report.show", "autoSend", "maySend", "ownWords", "readOutside", "confirm", "approved", "Decision", "Safety.", "isRisky", "looksLikeCard", "Keychain", "x-api-key", "baseURL", "Process(", "osa(", "osascript", "tell application", "Messages.send", "pages.call", "ext(", "mouseClick", "AX.key", "Fixer", "fixer", "SecItem", "removeItem", "pendingText", "AX.keys", "URLRequest", "#if TESTCLI"]
+    static let lockedWords = ["AliceReports", "Report.", "report.show", "autoSend", "maySend", "ownWords", "readOutside", "confirm", "approved", "Decision", "Safety.", "isRisky", "looksLikeCard", "Keychain", "x-api-key", "baseURL", "Process(", "osa(", "osascript", "tell application", "Messages.send", "pages.call", "ext(", "mouseClick", "mouseDrag", "dragAsks", "AX.key", "Fixer", "fixer", "SecItem", "removeItem", "pendingText", "AX.keys", "URLRequest", "#if TESTCLI"]
 
     static func refusal(_ file: String, _ old: String, _ new: String) -> String? {
         if file.contains("/") || !file.hasSuffix(".swift") || lockedFiles.contains(file) { return "\(file) can't be changed automatically." }

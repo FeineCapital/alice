@@ -10,7 +10,7 @@ private final class Flipped: Slab { override var isFlipped: Bool { true } }
 final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private unowned let c: Controller
     private var window: NSWindow?
-    private var timer: Timer?
+    private var timer: Timer?, outside: Any?
     private let status = NSTextField(labelWithString: ""), spend = NSTextField(labelWithString: ""), chrome = NSTextField(labelWithString: ""), rights = NSTextField(labelWithString: ""), bugs = NSTextField(labelWithString: "")
     private let mark = Mark(), mic = Toggle(), wake = Toggle(), login = Toggle(), auto = Toggle(), city = NSTextField()
     private let models = Segments(Brain.models.map { $0.0.components(separatedBy: " ")[0] }, each: 68)
@@ -32,8 +32,14 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         window?.orderFrontRegardless()
         window?.makeFirstResponder(nil)
         Task { _ = await c.tools.pages.ready(); refresh() }
+        // Only sees clicks that land in other apps, so Alice's own questions and buttons don't close it.
+        if outside == nil { outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.window?.close() } } }
     }
-    func windowWillClose(_ n: Notification) { timer?.invalidate(); timer = nil }
+    func windowWillClose(_ n: Notification) {
+        timer?.invalidate(); timer = nil
+        if let o = outside { NSEvent.removeMonitor(o); outside = nil }
+        if city.currentEditor() != nil { saveCity() }     // keep a city that was typed but not entered
+    }
 
     /// Also used by the tests to draw the window.
     @discardableResult

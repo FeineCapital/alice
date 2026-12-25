@@ -53,6 +53,10 @@ import AppKit
         for p in ["go on twitter", "hop on twitter", "get on twitter", "take me to twitter", "head over to twitter", "open up twitter"] { f(p, "chrome open twitter") }
         f("look up lofi on youtube", "site search lofi youtube"); f("search up lofi on youtube", "site search lofi youtube"); f("go on", "claude"); f("start talking", "claude")
         live("go on twitter and check my notifications", 2, ""); live("go on youtube and play hey jude", 2, ""); live("don't go on twitter", 0, "don't go on twitter")
+        let fi = "com.apple.finder", ch = "com.google.Chrome"
+        ok(!Safety.dragAsks(what: "photo.png", onto: ["Pictures"], from: fi, to: fi) && Safety.dragAsks(what: "photo.png", onto: ["Trash"], from: fi, to: fi) && Safety.dragAsks(what: "photo.png", onto: ["Message #general"], from: fi, to: ch), "drag: files")
+        ok(!Safety.dragAsks(what: "", onto: [""], from: ch, to: ch) && Safety.dragAsks(what: "Slide to pay", onto: [""], from: ch, to: ch) && Safety.dragAsks(what: "x", onto: ["y"], from: nil, to: ch), "drag: in apps")
+        ok(Safety.isPersonCheck("Slide to verify") && Safety.isPersonCheck("Drag the puzzle piece") && !Safety.isPersonCheck("Volume slider"), "slide puzzles go to the user")
         for r in ["Send", "tweetButton", "Place order", "Reply", "Move to Trash", "Delete"] { ok(Safety.isRisky(r), "\(r) must need approval") }
         ok(Safety.looksLikeCard("4111 1111 1111 1111") && !Safety.looksLikeCard("call 4045551234"), "card check")
         ok(Fixer.refusal("Safety.swift", "a", "b") != nil && Fixer.refusal("Tools.swift", "try await confirm(", "") != nil && Fixer.refusal("Fast.swift", "a", "b") == nil && Fixer.refusal("../x.swift", "a", "b") != nil, "fix limits")

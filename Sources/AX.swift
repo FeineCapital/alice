@@ -221,6 +221,39 @@ final class AX {
         if let was { CGWarpMouseCursorPosition(was) }
     }
 
+    /// Press, move and let go, at a pace apps can follow. If stopped partway, it goes back and lets go where it started.
+    static func mouseDrag(_ a: CGPoint, _ b: CGPoint, stopped: () -> Bool = { false }) -> Bool {
+        let was = CGEvent(source: nil)?.location
+        func send(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap) }
+        send(.mouseMoved, a); usleep(60_000)
+        send(.leftMouseDown, a); usleep(180_000)      // some things only lift after a short hold
+        let steps = max(18, min(60, Int(hypot(b.x - a.x, b.y - a.y) / 14)))
+        var ok = true
+        for i in 1...steps {
+            if stopped() { ok = false; break }
+            let t = Double(i) / Double(steps), e = t * t * (3 - 2 * t)
+            send(.leftMouseDragged, CGPoint(x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e)); usleep(14_000)
+        }
+        let end = ok ? b : a
+        for _ in 0..<3 { send(.leftMouseDragged, end); usleep(60_000) }      // lets the target notice before the drop
+        send(.leftMouseUp, end); usleep(120_000)
+        if let was { CGWarpMouseCursorPosition(was) }
+        return ok
+    }
+
+    /// What is under a screen point: its label, and the app it belongs to.
+    static func under(_ p: CGPoint) -> (label: String, app: NSRunningApplication?) {
+        var e: AXUIElement?, pid: pid_t = 0
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &e) == .success, let e else { return ("", nil) }
+        AXUIElementGetPid(e, &pid)
+        return (label(e), NSRunningApplication(processIdentifier: pid))
+    }
+    /// The middle of a control from the last app_read.
+    func center(_ ref: Int?) throws -> CGPoint {
+        guard let el = try target(ref).el, let f = Self.frame(el), f.width > 0 else { throw Failure("That control isn't on screen. Call app_read again.") }
+        return CGPoint(x: f.midX, y: f.midY)
+    }
+
     /// What is under a screen point, so its label can be checked.
     static func label(at p: CGPoint) -> String {
         var e: AXUIElement?

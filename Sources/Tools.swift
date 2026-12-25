@@ -34,7 +34,7 @@ final class Tools {
     func run(_ name: String, _ a: [String: Any], reads: Bool = false) async throws -> Any {
         let s = { (k: String) in (a[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         let n = { (k: String) in (a[k] as? NSNumber)?.intValue }
-        if name != "ask_user" && name != "fail" { Log.action("\(name) " + ["site", "action", "target", "query", "name", "person", "to", "url", "ref", "label", "level", "delta", "minutes"].compactMap { k in a[k].map { "\(k)=\($0)" } }.joined(separator: " ")) }
+        if name != "ask_user" && name != "fail" { Log.action("\(name) " + ["site", "action", "target", "query", "name", "person", "to", "url", "ref", "label", "onto", "level", "delta", "minutes"].compactMap { k in a[k].map { "\(k)=\($0)" } }.joined(separator: " ")) }
         defer {
             let quiet = name == "site" && ["send", "pause", "resume", "next", "previous", "play", "like", "likes", "skip", "fullscreen"].contains(s("action").lowercased())
             if ["page_read", "page_act", "app_read", "screenshot", "hand_over", "messages"].contains(name) && s("action") != "send" || name == "site" && !quiet && reads || name == "chrome" && reads { readOutside = Date() }
@@ -76,6 +76,12 @@ final class Tools {
         case "messages": return try await messages(s("action"), s("person"), s("text"))
         case "app_read":
             let ax = ax, app = s("app"); return try await off { try ax.read(app.isEmpty ? nil : app) }
+        case "app_act" where s("action") == "drag":
+            guard AX.trusted(prompt: true) else { throw AX.needAccess }
+            let ax = ax, r = n("ref"), t = n("to")
+            guard r != nil, t != nil else { throw Failure("ref and to are needed.") }
+            let (p, q) = try await off { () -> (CGPoint, CGPoint) in ax.front(); usleep(150_000); return (try ax.center(r), try ax.center(t)) }
+            return try await drag(p, q, what: "", onto: "")
         case "app_act": return try await appAct(s("action"), n("ref"), a["text"] as? String ?? "")
         case "screenshot":
             let d = try await ax.screenshot()
@@ -90,6 +96,9 @@ final class Tools {
                 if let no = try await confirm("Click", to: s("label") + (real.isEmpty || real == s("label") ? "" : " (\(real))"), text: "") { return no }
             }
             AX.mouseClick(p); return "Clicked."
+        case "drag":
+            guard let x = n("x"), let y = n("y"), let x2 = n("to_x"), let y2 = n("to_y") else { throw Failure("x, y, to_x and to_y are needed.") }
+            return try await drag(ax.point(x, y), ax.point(x2, y2), what: s("label"), onto: s("onto"))
         case "ask_user":
             guard let r = await ui.ask(s("question")) else { return "The user didn't answer. Stop here." }
             return r
@@ -354,6 +363,33 @@ final class Tools {
 
     // MARK: native apps
 
+    /// Holds the mouse on one spot and lets go on another.
+    private func drag(_ a: CGPoint, _ b: CGPoint, what: String, onto: String) async throws -> Any {
+        guard AX.trusted(prompt: true) else { throw AX.needAccess }
+        guard hypot(b.x - a.x, b.y - a.y) >= 8 else { throw Failure("That's too short to be a drag. Use a click.") }
+        let (p, q) = try await off { (AX.under(a), AX.under(b)) }
+        if [p.label, q.label, what, onto].contains(where: Safety.isPersonCheck) { return try await handOver("Slide it") }
+        if p.app?.bundleIdentifier == Mac.chromeID, await pages.ready(), let r = try? await pages.call("page.view", [:]), let h = r["human"] as? String { return try await person(h, tab: r["tab"]) }
+        let me = NSRunningApplication.current.processIdentifier
+        func name(_ x: NSRunningApplication?) -> String? { x.map { $0.bundleIdentifier ?? "pid \($0.processIdentifier)" } }
+        if p.app?.processIdentifier == me || q.app?.processIdentifier == me { throw Failure("Alice's own window is in the way there.") }
+        if Safety.dragAsks(what: p.label + " " + what, onto: [q.label, onto], from: name(p.app), to: name(q.app)) {
+            let thing = !p.label.isEmpty ? p.label : what.isEmpty ? "this" : what, place = !q.label.isEmpty ? q.label : onto.isEmpty ? "that spot" : onto
+            let to = q.app?.localizedName ?? "", same = place.localizedCaseInsensitiveContains(to)
+            if let no = try await confirm("Drag", to: "\(thing) to \(place)\(to.isEmpty || same ? "" : " in \(to)")", text: "") { return no }
+            try await Task.sleep(nanoseconds: 300_000_000)      // the question fades out of the way first
+            let (p2, q2) = try await off { (AX.under(a), AX.under(b)) }
+            guard p2.label == p.label, q2.label == q.label, p2.app == p.app, q2.app == q.app else { throw Failure("It moved after you approved it, so nothing was dragged.") }
+        }
+        try Task.checkCancellation()
+        let flag = Flag()
+        ui.moving(2.5); defer { ui.moving(0.6) }
+        let ok = try await withTaskCancellationHandler { try await off { AX.mouseDrag(a, b) { flag.on } } } onCancel: { flag.on = true }
+        try Task.checkCancellation()
+        guard ok else { throw Failure("The drag was stopped.") }
+        return "Dragged. Look again if you need to be sure it landed."
+    }
+
     private func appAct(_ action: String, _ ref: Int?, _ text: String) async throws -> Any {
         let ax = ax
         switch action {
@@ -412,4 +448,10 @@ final class Tools {
         } }
         timers.append(t); t.resume()
     }
+}
+
+/// Set from one thread, read from another.
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock(); private var v = false
+    var on: Bool { get { lock.lock(); defer { lock.unlock() }; return v } set { lock.lock(); v = newValue; lock.unlock() } }
 }

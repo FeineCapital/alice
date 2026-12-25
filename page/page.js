@@ -98,11 +98,11 @@ if (!window.__alice) window.__alice = (() => {
     t = setTimeout(() => done(null), ms);
   });
   // A site asking for a real person. Alice never answers these; the user does.
-  const PERSON = /(verify|confirm|prove)( that)? (you('|’)?re|you are)( a)? (human|person|not a robot)|\bi('|’)?m (a )?human|\bi am (a )?human|\bi('|’)?m not a robot|\bi am not a robot|are you a (human|robot)|press (and|&) hold|unusual traffic|enter the characters you see|checking your browser|review the security of your connection/i;
+  const PERSON = /(verify|confirm|prove)( that)? (you('|’)?re|you are)( a)? (human|person|not a robot)|\bi('|’)?m (a )?human|\bi am (a )?human|\bi('|’)?m not a robot|\bi am not a robot|are you a (human|robot)|press (and|&) hold|slide to (verify|complete|unlock|continue)|slide the (piece|puzzle|slider)|drag the (slider|piece|puzzle)|unusual traffic|enter the characters you see|checking your browser|review the security of your connection/i;
   J.human = () => {
     const shown = e => { const r = e.getBoundingClientRect(); return visible(e) && r.width > 60 && r.height > 40 && r.bottom > 0 && r.top < innerHeight; };
     if ([...document.querySelectorAll('iframe')].some(f => /recaptcha\/.*bframe|hcaptcha\.com.*challenge|arkoselabs|funcaptcha/.test(f.src) && shown(f))) return 'Solve the puzzle';
-    const words = t => /press (and|&) hold/i.test(t) ? 'Press and hold' : /characters you see/i.test(t) ? 'Type the letters' : 'Tick the box';
+    const words = t => /press (and|&) hold/i.test(t) ? 'Press and hold' : /\b(slide|drag) (to|the)\b/i.test(t) ? 'Slide it' : /characters you see/i.test(t) ? 'Type the letters' : 'Tick the box';
     const page = clean(document.body?.innerText).slice(0, 4000);
     if (page.length < 1500 && PERSON.test(page)) return words(page);
     if (page.length < 700 && /(^|\.)amazon\./.test(location.hostname) && /continue shopping/i.test(page)) return 'Click Continue';

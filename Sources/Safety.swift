@@ -18,9 +18,18 @@ enum Safety {
         return !w.isEmpty && Double(w.filter(mine.contains).count) / Double(w.count) >= 0.75
     }
 
+    /// Dragging within one app is free. Throwing something away, or handing it to another app, asks first.
+    static func dragAsks(what: String, onto: [String], from: String?, to: String?) -> Bool {
+        guard let from, let to else { return true }     // can't tell whose it is
+        let finder = "com.apple.finder"
+        if onto.contains(where: { $0.range(of: "\\b(trash|bin|recycle)\\b", options: [.regularExpression, .caseInsensitive]) != nil || isRisky($0) }) { return true }
+        if from != finder, isRisky(what) { return true }
+        return from != to
+    }
+
     /// "I'm not a robot" and the like. Only the user answers these.
     static func isPersonCheck(_ s: String) -> Bool {
-        s.range(of: "not a robot|(i'?m|i am|you'?re|you are) (a )?human|captcha|verify you are|press (and|&) hold", options: [.regularExpression, .caseInsensitive]) != nil
+        s.range(of: "not a robot|slide (?:to|the)|slider to|drag the (?:slider|piece|puzzle)|puzzle piece|(i'?m|i am|you'?re|you are) (a )?human|captcha|verify you are|press (and|&) hold", options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     static func isRisky(_ label: String) -> Bool {
