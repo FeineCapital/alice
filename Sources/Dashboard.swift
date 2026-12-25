@@ -93,7 +93,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               { row("Answer to \u{201C}Alice\u{201D}", self.wake, tip: "Off means only the hotkey starts it.") },
               { row("Hotkey", self.hotkey, tip: "Click to change it.") },
               { row("Start at login", self.login) },
-              { row("Send without asking", self.auto, tip: "Discord and iMessage only. Emails, posts, deleting and paying always ask.") }])
+              { row("Hands-free", self.auto, tip: "Sends, posts and deletes when you tell her to, without checking first. Paying always asks.") }])
         card([{ row("Claude model", self.models) },
               { row("Claude key", chip("Change", #selector(self.key))) },
               { row("Cost this month", NSView(), value: self.spend, tip: "An estimate. The Claude Console has the real bill.") },
@@ -167,7 +167,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     func pressMic() { mic.performClick(nil) }
     #endif
     @objc private func flipMic() { c.summonMic(on: mic.state == .on); refresh() }
-    @objc private func flipAuto() { c.autoSend = auto.state == .on; if c.autoSend { say("Discord and iMessage now send right away.") }; refresh() }
+    @objc private func flipAuto() { c.autoSend = auto.state == .on; if c.autoSend { say("She'll send, post and delete when you say so.") }; refresh() }
     @objc private func flipWake() { c.toggleWake(); refresh() }
     @objc private func flipLogin() { c.toggleLogin(); refresh() }
     @objc private func newHotkey() { c.changeHotkey(); refresh() }
@@ -207,6 +207,8 @@ enum Spend {
         let searches = ((u["server_tool_use"] as? [String: Any])?["web_search_requests"] as? NSNumber)?.doubleValue ?? 0
         return (n("input_tokens") * p.1 + n("cache_creation_input_tokens") * p.1 * 1.25 + n("cache_read_input_tokens") * p.3 + n("output_tokens") * p.2) / 1e6 + searches * 0.01
     }
+    /// This month so far.
+    static var total: Double { let d = UserDefaults.standard; return d.string(forKey: "spendMonth") == month ? d.double(forKey: "spend") : 0 }
     static func add(_ r: [String: Any]) {
         guard let u = r["usage"] as? [String: Any] else { return }
         let d = UserDefaults.standard, m = month

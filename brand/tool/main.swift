@@ -126,7 +126,7 @@ func step(_ file: String, _ n: String, _ title: String, _ foot: String, _ cards:
     a.text(foot, 104, 812, 26, .sansBold, t.ink)
     save(a, "banners/" + file)
 }
-step("x-thread-1-download", "1", "Download Alice", "github.com/FeineCapital/alice", [
+step("x-thread-1-download", "1", "Download Alice", "feinecapital.github.io/alice", [
     ("Drag it over", "Open the download and drag Alice onto Applications."),
     ("Open it once", "Your Mac blocks it the first time. Click Done."),
     ("Click Open Anyway", "It\u{2019}s in System Settings, under Privacy & Security, near the bottom.")])

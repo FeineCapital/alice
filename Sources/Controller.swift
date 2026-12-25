@@ -30,6 +30,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastEsc = Date.distantPast
     private var watchStart = Date(), watchMouse = NSPoint.zero
     private var item: NSStatusItem?
+    private var apps: NSKeyValueObservation?, closing: Set<pid_t> = []
     private var wakeOK = false
     private var pauseDrop: DispatchWorkItem?
     private let defaults = UserDefaults.standard
@@ -41,12 +42,19 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         get { defaults.bool(forKey: "micOff") }
         set { defaults.set(newValue, forKey: "micOff"); showIcon() }
     }
-    private func showIcon() { item?.button?.image = NSImage(systemSymbolName: micOff ? "mic.slash" : "waveform", accessibilityDescription: micOff ? "Alice, microphone off" : "Alice") }
+    private func showIcon() { item?.button?.image = Style.menuIcon(off: micOff) }
     /// The only way the microphone is ever switched on.
     private func mic(_ m: Listener.Mode) { ear.set(micOff ? .off : m) }
 
-    /// Chat messages go out without asking. Off until the user turns it on in settings; Alice has no way to change it.
-    var autoSend: Bool { get { defaults.bool(forKey: "autoSend") } set { defaults.set(newValue, forKey: "autoSend"); Log.action("send without asking: \(newValue ? "on" : "off")") } }
+    /// Hands-free: what the user tells her to do happens without a second question. Off until they turn it on in settings; Alice has no way to change it.
+    var autoSend: Bool { get { defaults.bool(forKey: "handsFree") } set { defaults.set(newValue, forKey: "handsFree"); Log.action("hands-free: \(newValue ? "on" : "off")") } }
+    /// Set while something that can't be taken back is on show. A plain "no" is enough then.
+    private var warning = false
+    func headsUp(_ s: String, detail: String, secs: Double) async throws {
+        warning = true; defer { warning = false }
+        bubble.show("\(s)\n\(detail)", autoHide: secs + 1.5)
+        try await Task.sleep(nanoseconds: UInt64(secs * 1e9)); try Task.checkCancellation()
+    }
     /// The user's own last few sentences.
     private(set) var said: [String] = []
 
@@ -56,6 +64,24 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let atLogin = e?.eventID == AEEventID(kAEOpenApplication) && e?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         setup()
         if firstRun || CommandLine.arguments.contains("--tour") { welcome.show() } else if !atLogin { dash.show() }
+    }
+    /// Two copies would both hear every word and answer at once. The newer one stays; when they match, the one opened last.
+    private func onlyOne() {
+        apps = NSWorkspace.shared.observe(\.runningApplications, options: [.initial, .new]) { [weak self] _, _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.closeOthers() } } }
+    }
+    /// A copy being tried out has a file named .alice-beside next to it, and is left alone.
+    private static func beside(_ u: URL) -> Bool { FileManager.default.fileExists(atPath: u.deletingLastPathComponent().appendingPathComponent(".alice-beside").path) }
+    private func closeOthers() {
+        let me = NSRunningApplication.current, mine = Updater.current
+        for a in NSWorkspace.shared.runningApplications where a.processIdentifier != me.processIdentifier && !a.isTerminated && !closing.contains(a.processIdentifier) {
+            guard let u = a.bundleURL, a.executableURL?.lastPathComponent == "Alice", FileManager.default.fileExists(atPath: u.appendingPathComponent("Contents/Resources/page/pagesites.js").path), !Self.beside(u) else { continue }
+            let its = Bundle(url: u)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+            let later = (a.launchDate ?? .distantPast) > (me.launchDate ?? .distantPast)
+            if Updater.newer(its, than: mine) || its == mine && later { Log.action("another Alice opened, so this one quit"); NSApp.terminate(nil); return }
+            closing.insert(a.processIdentifier); Log.action("closed another Alice, version \(its)"); a.terminate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if !a.isTerminated { a.forceTerminate() } }
+            if u != Bundle.main.bundleURL { bubble.fail("Two Alices were open.\nI closed the other one.") }
+        }
     }
     /// Clicking the app again, in Finder, Launchpad or Spotlight.
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool { if firstRun { welcome.show() } else { dash.show() }; return false }
@@ -85,6 +111,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setHotkey()
         pill.onSubmit = { [weak self] in self?.heard($0) }
         pill.onClick = { [weak self] in self?.dash.show() }
+        // Claude's words show while they are being written, unless something is waiting for a yes
+        brain.onWords = { [weak self] t, note in guard let s = self, s.task != nil, s.reply == nil else { return }; s.bubble.type(t, more: !note, soft: note) }
+        brain.onSearch = { [weak self] in self?.pill.now("Searching") }
+        brain.onStep = { [weak self] in guard let s = self, s.reply == nil else { return }; s.bubble.soften() }
         pill.onEsc = { [weak self] in self?.esc() }
         ear.onLive = { [weak self] in self?.spoken($0, $1, stable: $2 > 0, settled: $2 > 1) }
         ear.onText = { [weak self] in self?.spokenEnd($0, $1) }
@@ -103,6 +133,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         defaults.set(true, forKey: "loginSet")
         updater.start()
+        // The old switch only covered chats. The new one does more, so nobody gets it without choosing it.
+        if defaults.bool(forKey: "autoSend"), defaults.object(forKey: "handsFree") == nil { defaults.removeObject(forKey: "autoSend"); bubble.show("I'm asking before I send again.\nHands-free in settings now does more.", autoHide: 12) }
+        #if !TESTCLI
+        if !Self.beside(Bundle.main.bundleURL) { onlyOne() }
+        #endif
         if !firstRun { Task {
             if wakeOn { wakeOK = await Listener.authorize() == nil; idleEar() }
             let k = Keychain.read()
@@ -258,7 +293,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func finished(_ text: String) {
         said = (said + [text]).suffix(6)
         let whole = Live.key(text), nothingYet = live.done.isEmpty
-        if nothingYet, Live.stops.contains(whole) { if task != nil { Log.action("task stopped by user"); cancelTask(); rest(); pill.say("Stopped") } else { stop() }; return }
+        if nothingYet, Live.stops.contains(whole) || warning && ["no", "nope", "don't", "dont", "wait", "cancel", "keep it", "never mind", "nevermind", "no don't", "no stop", "no wait"].contains(whole) { if task != nil { Log.action("task stopped by user"); cancelTask(); rest(); pill.say("Stopped") } else { stop() }; return }
         if nothingYet, handing, Live.goOn.contains(whole) || Live.didIt.contains(whole) { handed = true; return }
         if nothingYet, task != nil, paused, Live.goOn.contains(whole) { paused = false; watch(); go(.working); return }
         if nothingYet, Live.updates.contains(whole) { updater.install(); if task == nil { rest() }; return }
@@ -330,9 +365,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             while !Task.isCancelled, !jobs.isEmpty {
                 let j = jobs.removeFirst()
                 current = j
+                pill.now(j.fast.map { Status.word($0.tool, $0.input) } ?? Status.guess(j.text), start: true)
                 let problem = await perform(j)
                 if Task.isCancelled { return }
-                if let problem { bubble.fail(problem) }
+                if let problem { bubble.fail(problem) } else { bubble.settle() }
             }
             guard task == me else { return }     // already replaced or stopped
             task = nil; current = nil; paused = false
@@ -368,9 +404,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     prompt = "Do only this step: \(f.tool) \(f.input). It just failed: \(error.localizedDescription)\n(It came from the sentence: \"\(j.text)\". The other parts are handled separately.)"
                 }
             }
+            var sees: [[String: Any]] = []
+            if j.fast == nil, Eyes.wanted(j.text) != nil {
+                guard AX.canSee else { Log.action("can't see: screen recording is off"); AX.askToSee(); return Eyes.off }
+                sees = try await tools.glance(for: j.text) ?? []
+            }
             let df = DateFormatter(); df.dateFormat = "EEE MMM d yyyy h:mm a"
-            let t = try await brain.run(prompt, context: "\(df.string(from: Date())), front app: \(front)\(Answers.home.map { ", user's city: \($0.label)" } ?? "")\(site.map { ", current site: \($0)" } ?? "")", tools: tools, checkpoint: checkpoint)
+            let t = try await brain.run(prompt, context: "\(df.string(from: Date())), front app: \(front)\(Answers.home.map { ", user's city: \($0.label)" } ?? "")\(site.map { ", current site: \($0)" } ?? ""), screen access: \(AX.canSee ? "on" : "off"), hands-free: \(autoSend ? "on" : "off")", sees: sees, tools: tools, checkpoint: checkpoint)
             if let t { Log.debug("answer: \(t)") }
+            if j.fast == nil, brain.did.count == 1, let d = brain.did.first { Memory.learn(j.text, d.tool, d.input) }
             return t
         } catch is CancellationError { return nil } catch {
             Log.action("error: \(error.localizedDescription)")
@@ -484,6 +526,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return await wait()
     }
 
+    /// A long job checks in now and then, with what it has cost.
+    func keepGoing(spent: Double) async -> Bool {
+        switch await confirm(String(format: "This job has used about $%.2f so far.\n\nKeep going?", spent), ok: "Keep going") {
+        case .approved: return true
+        case .cancelled: return false
+        case .edit(let s): return s.lowercased().range(of: "^(yes|yeah|yep|sure|ok|okay|keep|go|continue|do it)\\b", options: .regularExpression) != nil
+        }
+    }
+
     func confirm(_ text: String, ok: String) async -> Decision {
         isConfirm = true; shown = Date()
         bubble.show(text, ok: ok, onOK: { [weak self] in self?.answer("send") }, onCancel: { [weak self] in self?.answer("cancel") })
@@ -493,7 +544,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let r = await wait() else { return .cancelled }
         let t = r.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " .,!"))
         if ok == "Install" { return ["install", "install it", "yes", "yes install it", "go ahead", "send"].contains(t) ? .approved : .cancelled }
-        if ["send", "send it", "send now", "yes send", "yes send it", "okay send", "ok send it"].contains(t) { return .approved }
+        // Whatever the button says can be said out loud, and so can a plain yes
+        let v = ok.lowercased(), grave = v.range(of: Safety.grave, options: .regularExpression) != nil
+        let word = NSRegularExpression.escapedPattern(for: v.components(separatedBy: " ")[0]), all = NSRegularExpression.escapedPattern(for: v)
+        if t.range(of: "^((yes|yeah|yep|ok|okay|please|just|now)[ ,]+)*(\(all)|\(word))( it| that| this| them| now| please| all)*$", options: .regularExpression) != nil || ["yes", "yes please", "yes do it"].contains(t) { return .approved }
+        if !grave, ["yeah", "yep", "yup", "sure", "ok", "okay", "do it", "go ahead", "go for it", "please do", "sounds good"].contains(t) { return .approved }
+        if ["nope", "no thanks", "no don't", "don't", "dont", "don't do it", "keep it", "leave it", "wait"].contains(t) { return .cancelled }
         if ["cancel", "no", "stop", "don't send", "dont send", "do not send", "don't send it", "never mind", "nevermind"].contains(t) { return .cancelled }
         return .edit(r)
     }

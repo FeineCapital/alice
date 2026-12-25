@@ -25,6 +25,26 @@ enum Style {
     }
     static var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
+    /// The logo for the menu bar. With the microphone off it turns gray, with a line through it, and follows the menu bar's color.
+    static func menuIcon(off: Bool) -> NSImage {
+        let i = NSImage(size: NSSize(width: 21, height: 18), flipped: false) { r in
+            guard let g = NSGraphicsContext.current?.cgContext else { return false }
+            let box = NSRect(x: 1.5, y: 0, width: 18, height: 18)
+            g.setLineCap(.round); g.setLineJoin(.round)
+            g.addPath(blob(box)); g.setFillColor(off ? CGColor(gray: 0, alpha: 0.55) : clay.cgColor); g.fillPath()
+            // A touch heavier than the logo, so the A still reads this small. Off, it's cut out of the dot.
+            if off { g.setBlendMode(.clear) }
+            g.addPath(stroke(box)); g.setStrokeColor(white.cgColor); g.setLineWidth(1.7); g.strokePath()
+            if off {
+                g.move(to: CGPoint(x: 3, y: 1)); g.addLine(to: CGPoint(x: 18.5, y: 17)); g.setLineWidth(3.6); g.strokePath()
+                g.setBlendMode(.normal); g.move(to: CGPoint(x: 3, y: 1)); g.addLine(to: CGPoint(x: 18.5, y: 17)); g.setStrokeColor(CGColor(gray: 0, alpha: 1)); g.setLineWidth(1.5); g.strokePath()
+            }
+            return true
+        }
+        i.isTemplate = off; i.accessibilityDescription = off ? "Alice, microphone off" : "Alice"
+        return i
+    }
+
     // The mark, on a 100 by 100 square measured from the top left: an uneven clay shape and a handwritten A.
     static func blob(_ r: NSRect) -> CGPath {
         path(r) { p, at in

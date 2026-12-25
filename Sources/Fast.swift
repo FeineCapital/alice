@@ -6,14 +6,15 @@ enum Fast {
 
     static func match(_ raw: String, site ctx: String? = nil, exact: Bool = false) -> Call? {
         var s = raw.lowercased().replacingOccurrences(of: "’", with: "'").trimmingCharacters(in: CharacterSet(charactersIn: " .,!?"))
-        for p in ["hey ", "alice ", "please ", "can you ", "could you "] where s.hasPrefix(p) { s = String(s.dropFirst(p.count)) }
+        s = s.replacingOccurrences(of: "^(?:(?:hey|alice|please|can you|could you)(?: *, *| +))+", with: "", options: .regularExpression)
         for p in [" please", " for me", " real quick", " right now"] where s.hasSuffix(p) { s = String(s.dropLast(p.count)) }
         func app(_ n: String) -> Bool { Mac.findApp(n, exact: exact) != nil }
         func m(_ p: String) -> [String]? {
             guard let re = try? NSRegularExpression(pattern: "^(?:\(p))$"), let r = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { return nil }
             return (1..<max(1, r.numberOfRanges)).map { i in Range(r.range(at: i), in: s).map { String(s[$0]) } ?? "" }
         }
-        if Memory.needed(for: s), m("(?:remember|forget) .+") == nil { return nil }
+        // Anything the user asked to be remembered comes before the usual meaning of a command
+        if Memory.needed(for: s), m("(?:please )?(?:remember|forget|add|save|put|keep|store|clear|erase|what do you|what's in|show|open).*memor.*|(?:remember|forget) .+|what do you (?:remember|know).*") == nil { return Memory.learned(s) }
         // In an open Discord chat, "say ..." is a message. It keeps the original wording and is still confirmed before it goes out.
         if ctx == "discord", let g = m("(?:say|type|write|(?:send|write|type)(?: them| everyone)?(?: a)?(?: message| text)? (?:saying|that says)|(?:message|text)(?: them| everyone| in there| in here| in the chat| the chat| in the server)(?: and say| saying| that says)?|send (?:a )?message (?:to|in) (?:them|the chat|there)(?: and say| saying| that says)?) (.+)"),
            !["something", "it", "that", "this", "a message", "something funny"].contains(g[0]) {
@@ -30,12 +31,27 @@ enum Fast {
         if m("what do you (?:remember|know)(?: about me)?|(?:show|open)(?: me)?(?: up)? (?:your |my )?memory|what's in your memory") != nil { return ("memory", [:]) }
         if m("forget everything(?: you know| you remember)?(?: about me)?|clear your memory|erase your memory") != nil { return ("forget", ["about": "everything"]) }
         if let g = m("forget (?:that|about) (.+)") { return ("forget", ["about": g[0]]) }
-        if let g = m("remember(?: that)? (.+)"), g[0].range(of: "^(?:to|when|how|what|who|where|why|if|me|it|this|that|the time|last)\\b", options: .regularExpression) == nil {
+        if let g = m("(?:please )?(?:add|save|put|keep|store|write)(?: this| that| it)? (?:to|in|into) (?:your |the |my )?memory(?: that|:|,)* (.+)|(?:add|save|put|keep|store) (.+?) (?:to|in|into) (?:your |the |my )?memory") {
+            let t = g[0].isEmpty ? g[1] : g[0]
+            if !["this", "that", "it", "these", "all that", "all of that", "all this"].contains(t) { return ("remember", ["fact": raw.range(of: t, options: [.caseInsensitive, .backwards]).map { String(raw[$0]) } ?? t]) }
+        }
+        // "If I tell you to open my calendar, that means Google Calendar" is a rule for later, not something to do now
+        if m("(?:and |also |so |okay |ok |from now on,? )*(?:if|when|whenever|every time|any time) (?:i|we) (?:say|tell you|ask you|ask|mention|talk about)\\b.*\\b(?:means?|meant|i want|you should|only|always|never|use|instead|not|open|go to|do)\\b.*|(?:and |also |so |okay |ok )*from now on,? .+") != nil {
+            return ("remember", ["fact": raw.replacingOccurrences(of: "^\\s*(?:(?:hey|alice|and|also|so|okay|ok|please)[ ,]+)+", with: "", options: [.regularExpression, .caseInsensitive])])
+        }
+        if let g = m("remember(?: that)? (.+)"), g[0].range(of: "^(?:to|when(?! (?:i|we) (?:say|tell|ask|mention|want|talk)| you)|how|what|who|where|why|if(?! (?:i|we) (?:say|tell|ask|mention|want|talk))|me|it|this|that|the time|last)\\b", options: .regularExpression) == nil {
             return ("remember", ["fact": raw.range(of: g[0], options: [.caseInsensitive, .backwards]).map { String(raw[$0]) } ?? g[0]])
         }
         if s.range(of: "\\b(and|then|after|but)\\b", options: .regularExpression) != nil, m("play .+ on (?:soundcloud|youtube)|(?:search|find|look up|look for) .+") == nil { return nil }
 
         if let a = Answers.match(s) { return a }
+        // Saying it is the yes. Only words that mean X, or X being the site in use.
+        let post = "(?: (?:this|that|it|the|my))?(?: (?:one|main|top))?(?: (?:tweet|post|one))?", there = "(?: (?:on|to) (?:my )?(?:x|twitter)(?: account| page| profile)?)?"
+        if m("(?:repost|retweet)\(post)\(there)") != nil { return ("site", ["site": "x", "action": "repost"]) }
+        if m("(?:undo (?:the |that |my )?(?:repost|retweet)|(?:unrepost|unretweet)\(post))\(there)") != nil { return ("site", ["site": "x", "action": "unrepost"]) }
+        if m("(like|unlike|bookmark|unbookmark) (?:this|that|the) (?:tweet|post)\(there)") != nil || ctx == "x" && m("(like|unlike|bookmark|unbookmark) (?:this|that|it)(?: one)?") != nil {
+            return ("site", ["site": "x", "action": s.components(separatedBy: " ")[0]])
+        }
         if m("pause|pause (?:it|the )?(?:music|song|video|track)|(?:stop|turn off|shut off) (?:the )?(?:music|song|video)|turn (?:the )?(?:music|song|video) off|stop playing") != nil { return ("site", ["site": "media", "action": "pause"]) }
         if m("resume|unpause|keep playing|(?:resume|continue) (?:the )?(?:music|song|video)|play|play (?:the )?music") != nil { return ("site", ["site": "media", "action": "resume"]) }
         if m("skip (?:the |this )?ads?") != nil { return ("site", ["site": "youtube", "action": "skip"]) }

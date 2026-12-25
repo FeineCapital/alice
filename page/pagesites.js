@@ -60,6 +60,45 @@ if (!__alice.sc) (() => {
       return `${i + 1}. ${link && who ? who + ': ' : ''}${(link && body ? body : clean(e.innerText)).slice(0, 280)}${link ? ' | ' + link : ''}`;
     }).join('\n') || `No ${what}.` };
   };
+  // Repost, like and bookmark, on the post the user is looking at. All three can be undone.
+  const ACT = { repost: [/\brepost$/i, /\breposted$/i, 'retweet', 'unretweet'], like: [/\blike$/i, /\bliked$/i, 'like', 'unlike'], bookmark: [/\bbookmark$/i, /\bbookmarked$/i, 'bookmark', 'removeBookmark'] };
+  const DONE = { repost: 'Reposted', like: 'Liked', bookmark: 'Bookmarked', unrepost: 'Repost undone', unlike: 'Like removed', unbookmark: 'Bookmark removed' };
+  J.xAct = async (what, url = '') => {
+    const undo = what.startsWith('un'), [plain, active, idOn, idOff] = ACT[what.replace(/^un/, '')] || [], cards = () => $$('article').filter(visible);
+    if (!plain) throw Error('Unknown action.');
+    await wait(() => cards().length || loginX(), 9000);
+    if (loginX()) throw Error('X needs you to sign in first.');
+    const id = (url || location.pathname).match(/status\/(\d+)/)?.[1], seen = e => { const r = e.getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0); };
+    // An open post first, if it is still on screen. Otherwise the one in the middle.
+    const named = id && await wait(() => cards().find(e => [...e.querySelectorAll('a[href*="/status/"]')].some(a => a.pathname.split('/')[3] === id)), url ? 9000 : 1500);
+    if (url && !named) throw Error("I can't find that post.");
+    const mid = e => { const r = e.getBoundingClientRect(), m = innerHeight / 2; return r.top <= m && r.bottom >= m ? 0 : Math.min(Math.abs(r.top - m), Math.abs(r.bottom - m)); };
+    const card = named && (url || seen(named) > 60) ? named : cards().sort((a, b) => mid(a) - mid(b))[0];
+    if (!card) throw Error("I don't see a post.");
+    const button = (re, tid) => [...card.querySelectorAll('button, [role=button]')].find(b => visible(b) && (b.getAttribute('data-testid') === tid || re.test(clean(b.getAttribute('aria-label') || ''))));
+    const off = () => button(plain, idOn), on = () => button(active, idOff), who = clean(card.innerText).match(/@\w+/)?.[0] || '', say = t => ({ text: t + (who ? ' ' + who : ''), front: true });
+    if (undo ? !on() && off() : on()) return say(undo ? 'Nothing to undo for' : 'Already ' + DONE[what].toLowerCase());
+    const b = undo ? on() : off();
+    if (!b) throw Error("I can't find that button on the post.");
+    // The page should look untouched afterwards: same place, no label hanging over the button
+    const y = scrollY, tidy = () => {
+      const now = (undo ? off() : on()) || b, o = { bubbles: true, relatedTarget: document.body };
+      for (const e of new Set([b, now])) { e.dispatchEvent(new PointerEvent('pointerout', o)); e.dispatchEvent(new MouseEvent('mouseout', o)); e.dispatchEvent(new PointerEvent('pointerleave')); e.dispatchEvent(new MouseEvent('mouseleave')); }
+      if (document.activeElement && card.contains(document.activeElement)) document.activeElement.blur();
+      if (Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' });
+    };
+    fire(b, true);
+    if (what.endsWith('repost')) {      // X asks again in a little menu
+      const re = undo ? /^undo repost$/i : /^repost$/i, item = await wait(() => $$('[role=menuitem], [data-testid$=etweetConfirm]').find(e => visible(e) && re.test(clean(e.innerText))), 4000);
+      if (!item) throw Error("X's repost menu didn't open.");
+      fire(item, true);
+    }
+    const took = await wait(() => undo ? off() && !on() : on(), 5000);
+    // X hands focus back to the button a moment later
+    tidy(); for (const t of [120, 400, 900]) setTimeout(tidy, t);
+    if (!took) throw Error("X didn't take it. Check the window.");
+    return say(DONE[what]);
+  };
   J.xSend = async approved => {
     const on = () => { const d = q('[role=dialog]'); return d && J.drafts(d).length && [...d.querySelectorAll('button')].find(b => visible(b) && !b.disabled && /^(post|reply)$/i.test(clean(b.innerText))); };
     const b = await wait(() => on() || loginX(), 10000);

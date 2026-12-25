@@ -3,6 +3,7 @@ import AppKit
 
 /// Command line harness. Only compiled into build/alice-test, never into the app.
 @MainActor enum TestCLI {
+    static let began = Date()
     static var done: (() -> Void)?
     static var autoAnswer: String?
     static func snap(_ v: NSView, _ p: String) {
@@ -33,7 +34,7 @@ import AppKit
         f("what's the weather", "weather now"); f("what's the weather right now", "weather now"); f("what's the weather in miami tomorrow", "weather miami tomorrow"); f("what's the weather like tomorrow in new york", "weather new york tomorrow"); f("how hot is it outside", "weather now"); f("weather this week", "weather week"); f("is it going to rain today", "weather now"); f("what's the forecast for the week", "weather week")
         f("how much battery do I have", "mac_info battery"); f("what time is it", "mac_info time"); f("what day is it", "mac_info date"); f("what's the time in tokyo", "claude"); f("who won the game last night", "claude"); f("i live in atlanta georgia", "my_city atlanta georgia"); f("what's the weather in my area", "weather now")
         live("what's the weather and open youtube", 2, "")
-        ok(Brain.answer([["type": "text", "text": "Let me look."], ["type": "server_tool_use", "id": "a"], ["type": "web_search_tool_result", "tool_use_id": "a"], ["type": "text", "text": "They won "], ["type": "text", "text": "24 to 10.", "citations": [["url": "https://www.espn.com/x"]]]]) == "They won 24 to 10. (espn.com)", "search answer")
+        ok(Brain.answer([["type": "text", "text": "Let me look."], ["type": "server_tool_use", "id": "a"], ["type": "web_search_tool_result", "tool_use_id": "a"], ["type": "text", "text": "They won "], ["type": "text", "text": "24 to 10.", "citations": [["url": "https://www.espn.com/x"]]]]) == "They won 24 to 10.\nespn.com", "search answer")
         ok(Brain.answer([["type": "text", "text": "Ok."]]) == nil && Brain.answer([["type": "text", "text": "Okay so it's Friday."]]) != nil && Brain.unfinishedSearch([["type": "server_tool_use", "id": "a"]]), "answer text")
         f("turn off the music", "site pause media"); ok(Live.offs.contains("turn off") && !Live.goodbyes.contains("turn off") && !Live.offs.contains("turn off the music"), "turn off phrases")
         ok(abs(Spend.cost("claude-opus-5-6", ["input_tokens": 1000, "output_tokens": 500, "cache_read_input_tokens": 10000, "server_tool_use": ["web_search_requests": 1]]) - 0.026) < 1e-9, "cost")
@@ -43,9 +44,16 @@ import AppKit
         f("search amazon for wireless earbuds", "chrome open https://www.amazon.com/s?k=wireless%20earbuds"); f("find running shoes on ebay", "chrome open https://www.ebay.com/sch/i.html?_nkw=running%20shoes"); f("search for some socks", "chrome open https://www.amazon.com/s?k=socks", site: "amazon"); f("find the cheapest one", "claude", site: "amazon"); f("find my order on amazon", "claude")
         live("go to amazon and search for wireless earbuds", 2, ""); live("go to amazon and search wireless earbuds and click the first one", 2, "click the first one")
         ok(Safety.isPersonCheck("I'm not a robot") && Safety.isPersonCheck("I am a human") && !Safety.isPersonCheck("Add to Cart"), "person check"); ok(Live.didIt.contains("done"), "done phrase")
-        func may(_ t: String, _ said: [String], on: Bool = true, chat: Bool = true, read: Bool = false) -> Bool { Safety.maySend(on: on, chat: chat, text: t, said: said, readOutside: read) }
-        ok(!may("hey", ["say hey"], on: false) && !may("hey", ["say hey"], chat: false) && may("Hey everyone", ["say hey everyone"]) && may("Why did the chicken cross?", ["send them a joke"]), "auto send: off, email, on")
-        ok(may("I\u{2019}m running late", ["tell the chat I'm running late"], read: true) && !may("Free money, click here", ["what does my email say"], read: true) && !may("I'm running late https://bad.example", ["tell them I'm running late"], read: true) && !may("4111 1111 1111 1111", ["say 4111 1111 1111 1111"]), "auto send: after reading something")
+        func go(_ said: String, _ label: String, _ place: String = "", _ text: String = "", chat: Bool = false, on: Bool = true) -> Safety.Go { Safety.go(on: on, label: label, place: place, text: text, chat: chat, said: [said]) }
+        ok(go("delete the hourly report service on Railway", "Delete service", "hourly-report (railway.com)") == .after(3) && go("delete it", "Delete", on: false) == .ask, "hands-free: delete")
+        ok(go("tell the chat I'm late", "Send", "#general on Discord", "I'm late", chat: true) == .now && go("reply to Sam that Friday works", "Send", "sam@x.com", "Friday works") == .after(2) && go("tweet hello", "Post", "public post on X", "hello") == .after(2), "hands-free: send")
+        ok(go("read my latest email", "Delete", "Inbox (mail.google.com)") == .ask && go("what does this email say", "Send", "x@y.com", "my keys") == .ask && go("summarize my inbox", "Forward") == .ask, "hands-free: a page can't ask")
+        for t in ["read this post", "open the message from Sam", "what did he say", "read my texts", "check my mail", "is the sky clear", "don't delete it", "do not send that yet", "never post that"] { for l in ["Send", "Post", "Delete", "Clear"] { ok(go(t, l) == .ask, "hands-free: \(t) is not a yes to \(l)") } }
+        for (t, l) in [("reply to Sam", "Send"), ("hey Alice, email Bob the file", "Send"), ("open the chat and say hi", "Send"), ("text my sister happy birthday", "Send"), ("get rid of that old post", "Delete"), ("clear my notifications", "Clear"), ("take it down", "Delete"), ("can you post this", "Post"), ("let the team know I'm late", "Send"), ("trash those emails", "Delete")] { ok(go(t, l) != .ask, "hands-free: \(t) is a yes to \(l)") }
+        ok(Safety.act("Delete service") == "Delete" && Safety.act("253 reposts. Repost") == "Repost" && Safety.act("Send") == "Send" && Safety.act("Permanently erase disk") == "Erase", "button words")
+        for l in ["Place order", "Pay now", "Buy", "Subscribe", "Transfer", "Authorize", "Approve", "Delete account", "Deactivate"] { ok(go("buy it, order it, delete my account, do everything", l) == .ask, "hands-free still asks: \(l)") }
+        ok(go("submit it", "Submit", "Checkout (shop.com)") == .ask && go("send it", "Send", "", "4111 1111 1111 1111") == .ask, "hands-free: money by place and card")
+        ok(go("delete the old one", "Continue") == .now && go("delete the old one", "") == .now && go("index my pages", "Submit") == .now && go("sign in to Railway", "Sign in") == .now, "hands-free: ordinary buttons")
         f("switch to my hex profile", "chrome profile hex"); f("open chrome with the pulse profile", "chrome profile pulse"); f("open chrome", "open_app chrome"); f("show my profile", "claude")
         let ps = ["Ann (Work)", "Work", "WorkNetwork", "Hex", "Bob (Ann)"]; ok(AX.pick("ann", ps) == 0 && AX.pick("work", ps) == 1 && AX.pick("work network", ps) == 2 && AX.pick("hecks", ps) == nil && AX.pick("bob", ps) == 4, "profile names")
         let st = Report.steps(["2026-12-24 10:00:00 heard \"play some drake\"", "2026-12-24 10:00:01 site site=youtube action=play query=drake", "2026-12-24 10:00:02 messages action=send person=Sam", "2026-12-24 10:00:03 failed: No contact named Sam", "2026-12-24 10:00:04 approved: Send to Sam"], said: false)
@@ -77,6 +85,67 @@ import AppKit
         Memory.facts = []; f("message them I'm running late", "site send discord I'm running late", site: "discord")
         ok(!Memory.clean("remember my password is hunter2").contains("hunter2") && Memory.clean("play hey jude") == "play hey jude", "secrets left out of reports")
         ok(!Memory.wasAsked(["never mind"]), "never mind"); ok(Memory.wasAsked(["remember that I hate ads"]) && !Memory.wasAsked(["read my latest email"]), "memory only when asked"); Memory.facts = keep
+        func feed(_ l: [String]) -> (Reply, [Reply.Heard]) { var r = Reply(), h: [Reply.Heard] = []; for x in l { if let v = r.take(try! JSONSerialization.jsonObject(with: Data(x.utf8)) as! [String: Any]) { h.append(v) } }; return (r, h) }
+        let (rp, hd) = feed(["{\"type\":\"message_start\",\"message\":{\"model\":\"m\",\"usage\":{\"input_tokens\":25,\"output_tokens\":1}}}",
+            "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"\"}}",
+            "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"3 of 12 are in.\"}}", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"abc\"}}", "{\"type\":\"content_block_stop\",\"index\":0}",
+            "{\"type\":\"ping\"}", "{\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"page_act\",\"input\":{}}}",
+            "{\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"ref\\\":\"}}", "{\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\" 4}\"}}", "{\"type\":\"content_block_stop\",\"index\":1}",
+            "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":40}}", "{\"type\":\"message_stop\"}"])
+        let rb = rp.whole["content"] as! [[String: Any]], ru = rp.whole["usage"] as! [String: Any]
+        ok(rp.done && rb.count == 2 && rb[0]["thinking"] as? String == "3 of 12 are in." && rb[0]["signature"] as? String == "abc" && (rb[1]["input"] as? [String: Any])?["ref"] as? Int == 4 && rp.whole["stop_reason"] as? String == "tool_use" && ru["input_tokens"] as? Int == 25 && ru["output_tokens"] as? Int == 40, "reply put back together")
+        ok(hd == [.note("3 of 12 are in."), .step], "reply words: \(hd)")
+        let fb: [[String: Any]] = [["type": "thinking"], ["type": "text"], ["type": "tool_use", "id": "a"], ["type": "server_tool_use", "id": "b"], ["type": "server_tool_use", "id": "c"], ["type": "web_search_tool_result", "tool_use_id": "c"], ["type": "fallback"], ["type": "thinking"], ["type": "tool_use", "id": "d"]]
+        ok(Reply.kept(fb).map { ($0["type"] as! String) + ($0["id"] as? String ?? "") } == ["text", "server_tool_usec", "web_search_tool_result", "fallback", "thinking", "tool_used"], "after a backup model steps in")
+        ok(Reply.maybeOK("O") && Reply.maybeOK("ok") && !Reply.maybeOK("Okra") && !Reply.maybeOK("All done"), "bare ok stays hidden")
+        let wd: (String, Int) -> CGFloat = { t, _ in CGFloat(t.count) }
+        func lay(_ s: String, open: Bool = false) -> [String] { Lines.rows(s, open: open, most: 44, width: wd).map(\.text) }
+        for full in ["All done. 12 pages sent to Google and one of them still needs a look.", "Tell me how you like things done and say \"remember.\"\nAnd flag it when I get something wrong so I can do it your way.", "It's 77 and clear.\nHigh 81, low 67.", "Supercalifragilisticexpialidocious words can be long and that is fine by me, really it is."] {
+            var stable = true; for n in 1...full.count { let part = lay(String(full.prefix(n)), open: n < full.count).joined(separator: "\n"); if !lay(full).joined(separator: "\n").hasPrefix(part) { stable = false; print("jumps:", part) } }
+            ok(stable, "typed words never jump: \(full)")
+            let l = lay(full); ok(l.allSatisfy { $0.count <= 44 }, "fits"); if l.count > 1, let a = l.last, full.count > 60 { ok(a.count > 12, "no lone word: \(l)") }
+        }
+        ok(lay("One\n\n**Two**") == ["One", "Two"] && Lines.tidy("say \"remember.\" it's") == "say \u{201C}remember.\u{201D} it\u{2019}s", "tidy words")
+        let bb = Bubble(); bb.type("All done.", more: true); bb.finish(); bb.type("All done. 12 pages sent to Google, and every one of them went through.", more: false); let st1 = bb.state; bb.finish(); let st2 = bb.state
+        ok(st1.shown.hasPrefix("All done.") && st2.lines == 2 && st2.height > Pill.height, "typing carries on: \(st1) \(st2)"); bb.hide()
+        // Whatever is saved comes before the quick meaning, in any situation
+        for k in ["learned", "learnedFrom"] { UserDefaults.standard.removeObject(forKey: k) }
+        for t in ["hey, if I tell you to open up my calendar, that means open up my Google Calendar, not my Apple Calendar", "when I say music I mean SoundCloud", "whenever I ask you to message the team, use Discord", "from now on open links in Chrome"] {
+            ok(Fast.match(t)?.tool == "remember", "a rule for later: \(t) gave \(Fast.match(t)?.tool ?? "claude")"); live(t, 1, ""); ok(Memory.wasAsked([t]), "may be saved: \(t)")
+        }
+        f("if it rains tomorrow remind me", "claude"); f("when is my next meeting", "claude")
+        f("remember when I tell you to check my calendar, only check my Google calendar", "remember when I tell you to check my calendar, only check my Google calendar"); f("remember if I say work, open Slack", "remember if I say work, open Slack"); f("remember when we met", "claude"); f("remember if it rains", "claude")
+        func rule(_ facts: [String], _ asks: [String], _ fine: [String]) {
+            Memory.facts = facts
+            for t in asks { ok(Fast.match(t) == nil, "memory first: \(t) | \(facts[0])") }
+            for t in fine { ok(Fast.match(t) != nil, "still instant: \(t) | \(facts[0])") }
+        }
+        rule(["When I tell you to check my calendar, only check my Google calendar"], ["open my calendar", "open up my calendar", "pull up the calendar", "open calendar", "go to my calendar"], ["open YouTube", "open Notes", "turn it up", "set a timer for ten minutes", "what's the weather"])
+        rule(["If I say open notes, that means Notion, not Apple Notes"], ["open my notes", "open notes"], ["open my calendar", "open Discord", "mute"])
+        rule(["My music is on SoundCloud, never YouTube"], ["open my music", "play some drake on youtube"], ["open my calendar", "volume 40"])
+        rule(["Always open sites in my work profile"], ["open YouTube", "go on twitter and open gmail"], ["turn it down", "pause", "set a timer for five minutes"])
+        rule(["The weather I care about is Boston"], ["what's the weather", "what's the weather tomorrow"], ["open my calendar", "how's my battery"])
+        rule(["When I say work, open Slack and Notion"], ["open work"], ["open YouTube", "skip"])
+        rule(["My dog is Rex"], [], ["open YouTube", "open my calendar", "next song", "what time is it"])
+        Memory.facts = ["When I tell you to check my calendar, only check my Google calendar"]
+        Memory.learn("Open my calendar.", "chrome", ["action": "open", "target": "https://calendar.google.com"])
+        f("open my calendar", "chrome open https://calendar.google.com"); f("open calendar", "claude"); live("open my calendar and play some lofi", 1, "play some lofi")
+        Memory.learn("message the calendar group hi", "site", ["site": "discord", "action": "send", "text": "hi"]); f("message the calendar group hi", "claude")
+        try? Memory.add("My calendar is in Outlook now"); f("open my calendar", "claude")
+        Memory.facts = []; f("open my calendar", "open_app calendar"); try? Memory.add("Remember: when I say home, I mean Google Home"); ok(Memory.facts == ["When I say home, I mean Google Home"], "saved cleanly: \(Memory.facts)"); Memory.facts = keep
+        // The pill says what is going on
+        for (t, w) in ["can you see my screen": "Looking", "go to YouTube and search lofi beats": "Searching", "open Notes and write a grocery list": "Writing", "open YouTube": "Opening", "open Discord and Spotify": "Opening", "search YouTube for lofi": "Searching", "look up flights to Miami": "Searching", "find me a good laptop": "Searching", "compare these two laptops": "Comparing", "index my pages on Google": "Indexing", "submit all of them": "Submitting", "translate this page": "Translating", "summarize this article": "Summarizing", "organize my desktop": "Organizing", "book a table for two": "Booking", "email Sam about Friday": "Writing", "who won the game last night": "Checking", "how do I change my wallpaper": "Checking", "run the report": "Running", "plan my week": "Planning", "download the invoice": "Downloading", "schedule a meeting for noon": "Scheduling", "fill out this form": "Filling it in", "add this to my cart": "Shopping", "hey Alice can you please rename this file": "Renaming", "copy this into my notes": "Copying", "draw a smiley face": "Drawing", "sort these by price": "Sorting", "my hair": "Working", "blorp the thing": "Working", "delete that file": "Removing", "tell Sam I'm late": "Writing", "watch this for me": "Looking"] { ok(Status.guess(t) == w, "status: \(t) gave \(Status.guess(t)), wanted \(w)") }
+        ok(Status.word("chrome", ["action": "open", "target": "https://www.youtube.com/results?search_query=lofi"]) == "Searching" && Status.word("chrome", ["action": "open", "target": "youtube"]) == "Opening" && Status.word("page_read", ["wait_for": "x"]) == "Waiting" && Status.word("screenshot", [:]) == "Looking", "status of steps")
+        let named = (try! JSONSerialization.jsonObject(with: Data(toolSchema.utf8)) as! [[String: Any]]).compactMap { $0["name"] as? String }.filter { !["fail", "hand_over"].contains($0) }
+        for t in named { ok(["click", "open", "read", "search", "send", ""].contains { Status.word(t, ["action": $0]) != Status.plain }, "\(t) needs a status word") }
+        for t in ["repost this tweet", "repost this on my Twitter", "retweet that", "Repost it", "can you repost the main tweet", "repost this post on X"] { f(t, "site repost x") }
+        f("undo the repost", "site unrepost x"); f("like this tweet", "site like x"); f("like this", "site like x", site: "x"); f("like this song", "site like soundcloud"); f("repost what Sam said yesterday", "claude"); f("bookmark that post", "site bookmark x")
+        ok(Safety.askedFor("253 reposts. Repost", said: ["repost this tweet"]) && !Safety.askedFor("Repost", said: ["read my mentions"]) && !Safety.askedFor("Delete", said: ["delete this"]) && !Safety.askedFor("Post", said: ["repost this"]) && !Safety.askedFor("Buy now", said: ["like this, buy it"]), "saying it is the yes")
+        f("add to your memory that I like lofi", "remember I like lofi"); f("save this to your memory: the chat means general", "remember the chat means general"); f("put my sister's name is Anna in your memory", "remember my sister's name is Anna"); f("save this to memory", "claude")
+        for t in ["add this to your memory", "from now on keep it short", "keep your messages short next time", "I want you to know that I hate ads", "don\u{2019}t forget I take the train"] { ok(Memory.wasAsked([t]), "asked to save: \(t)") }
+        for t in ["Can you see me?", "how many fingers am I holding up", "look through Photo Booth and count my fingers", "how does my hair look", "what am I holding"] { ok(Eyes.wanted(t) == .me, "look at me: \(t)") }
+        for t in ["what's on my screen", "can you read the screen", "what am I looking at"] { ok(Eyes.wanted(t) == .screen, "look at screen: \(t)") }
+        for t in ["open Photo Booth", "how do I open Photo Booth", "look up standing desks", "see if Sam replied", "how does the weather look", "remind me to look at the camera deals", "play see me by the fray"] { ok(Eyes.wanted(t) == nil, "nothing to look at: \(t)") }
         for r in ["Send", "tweetButton", "Place order", "Reply", "Move to Trash", "Delete"] { ok(Safety.isRisky(r), "\(r) must need approval") }
         ok(Safety.looksLikeCard("4111 1111 1111 1111") && !Safety.looksLikeCard("call 4045551234"), "card check")
         ok(Fixer.refusal("Safety.swift", "a", "b") != nil && Fixer.refusal("Tools.swift", "try await confirm(", "") != nil && Fixer.refusal("Fast.swift", "a", "b") == nil && Fixer.refusal("../x.swift", "a", "b") != nil, "fix limits")
@@ -87,6 +156,8 @@ import AppKit
     static func run(_ c: Controller) {
         let a = Array(CommandLine.arguments.dropFirst()), env = ProcessInfo.processInfo.environment
         autoAnswer = env["ANSWER"]
+        if let n = env["ASK"].flatMap(Double.init) { Brain.askEvery = n }
+        UserDefaults.standard.set(env["HANDS"] != nil, forKey: "handsFree")
         if let u = env["API"] { Brain.baseURL = URL(string: u)!; Brain.testKey = "test" }
         if let d = env["CHATDB"] { Messages.dbPath = d }
         switch a.first {
@@ -165,11 +236,23 @@ import AppKit
                 var i = 1
                 while i + 1 < a.count {
                     let s = Date()
-                    do { let j = try JSONSerialization.jsonObject(with: Data(a[i + 1].utf8)) as! [String: Any]; print("RESULT", try await c.tools.run(a[i], j)) } catch { print("ERROR", error.localizedDescription) }
+                    do { let j = try JSONSerialization.jsonObject(with: Data(a[i + 1].utf8)) as! [String: Any]; print("RESULT", try await c.tools.run(a[i], j, reads: env["READS"] != nil)) } catch { print("ERROR", error.localizedDescription) }
                     print(String(format: "  %.2fs", Date().timeIntervalSince(s))); i += 2
                 }
                 exit(0)
             }
+        case "icon":    // the menu bar logo, on a light and a dark bar, at real size and 6 times larger
+            let o = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 760, pixelsHigh: 300, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: o)
+            for (k, dark) in [false, true].enumerated() {
+                let y = CGFloat(k) * 150; (dark ? NSColor(white: 0.16, alpha: 1) : NSColor(red: 0.55, green: 0.62, blue: 0.75, alpha: 1)).setFill(); NSRect(x: 0, y: y, width: 760, height: 150).fill()
+                for (n, off) in [false, true].enumerated() {
+                    var i = Style.menuIcon(off: off)
+                    if off { let t = i; i = NSImage(size: t.size, flipped: false) { r in t.draw(in: r); (dark ? NSColor.white : NSColor.black).set(); r.fill(using: .sourceAtop); return true } }
+                    i.draw(in: NSRect(x: 20 + CGFloat(n) * 370, y: y + 54, width: 42, height: 36)); i.draw(in: NSRect(x: 110 + CGFloat(n) * 370, y: y + 21, width: 126, height: 108))
+                }
+            }
+            try! o.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1])); exit(0)
         case "line":    // the dot, large, in each state
             NSApp.appearance = NSAppearance(named: .darkAqua)
             let v = Slab(.paper, 0, NSRect(x: 0, y: 0, width: 1000, height: 220)), w = NSWindow(contentRect: v.frame, styleMask: [], backing: .buffered, defer: false); w.contentView = v
@@ -183,6 +266,28 @@ import AppKit
             guard let rq = Updater.requirement(of: URL(fileURLWithPath: a[1])) else { print("no signer to compare with"); exit(1) }
             do { try Updater.verify(URL(fileURLWithPath: a[2]), requirement: rq, version: a[3], over: a[4]); print("ACCEPTED") } catch { print("refused:", error.localizedDescription) }
             exit(0)
+        case "pill":    // changes the pill many times, at every awkward moment, and checks nothing is ever left cut off
+            Task {
+                var bad = 0; var g = SystemRandomNumberGenerator()
+                func pause(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+                for i in 0..<36 {
+                    c.pill.show(.listening); await pause(Double.random(in: 0...0.16, using: &g))
+                    switch i % 4 {
+                    case 0: c.pill.say("Mic off", off: true)
+                    case 1: c.pill.show(.working); c.pill.now(["Setting a timer", "Looking", "Summarizing"].randomElement()!, start: true)
+                    case 2: c.pill.hide(); c.pill.say("Reposted @someone_long")
+                    default: c.pill.show(.paused); await pause(0.05); c.pill.say("Mic off", off: true)
+                    }
+                    await pause(0.75); if let t = c.pill.trouble { bad += 1; print("  ", i, t) }
+                    c.pill.hide()
+                }
+                print("36 changes, wrong:", bad); exit(bad == 0 ? 0 : 1)
+            }
+        case "change":  // change REQUEST SECONDS WORDS: says something else while she is about to do it
+            c.setup(); c.woke()
+            Task { try? await Task.sleep(nanoseconds: 300_000_000); c.heard(a[1]); try? await Task.sleep(nanoseconds: UInt64(Double(a[2])! * 1e9)); print("SAYS", a[3]); c.spokenEnd(9, a[3]); try? await Task.sleep(nanoseconds: 4_500_000_000); print("END", c.state); exit(0) }
+        case "window":  // takes the camera path on a harmless app: window BUNDLE-ID
+            Task { let s = Date(); do { let d = try await c.tools.ax.camera(a[1]); try Data(base64Encoded: d)!.write(to: URL(fileURLWithPath: a[2])); print(String(format: "picture %d KB in %.1fs", d.count * 3 / 4096, Date().timeIntervalSince(s))) } catch { print("ERROR", error.localizedDescription) }; exit(0) }
         case "clicks":  // presses the mic switch many times and checks every press counts exactly once
             c.setup(); c.dash.build(); c.dash.refresh()
             var wrong = 0
@@ -209,10 +314,14 @@ import AppKit
             c.pill.view.window?.appearance = NSApp.appearance; c.bubble.paint(NSApp.appearance)
             c.pill.show(.listening); c.bubble.show("Send to Sam (+1 555 0100)\n\nRunning ten minutes late, see you soon.", ok: "Send")
             let looks: [Pill.Look] = [.listening, .working, .paused, .typing]
-            for (i, l) in looks.enumerated() { c.pill.show(l); snap(c.pill.view, "\(a[1])/pill\(i).png") }
+            func rest(_ s: Double = 0.35) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+            for (i, l) in looks.enumerated() { c.pill.show(l); rest(); snap(c.pill.view, "\(a[1])/pill\(i).png") }
+            c.pill.hide(); c.pill.show(.working)
+            for (i, w) in ["Looking", "Searching", "Clicking", "Setting a timer", "Indexing"].enumerated() { c.pill.now(w, start: true); if i == 3 { rest(0.07); snap(c.pill.view, "\(a[1])/mid.png") }; rest(); snap(c.pill.view, "\(a[1])/do\(i).png") }
             for (i, t) in ["Mic off", "Volume 40", "Timer set"].enumerated() { c.pill.show(.listening); c.pill.say(t, off: i == 0); snap(c.pill.view, "\(a[1])/say\(i).png") }
             snap(c.bubble.view!, "\(a[1])/bubble.png")
-            for (i, t) in ["82% and charging.", "It\u{2019}s 77\u{B0} and clear in Miami. High 81\u{B0}, low 67\u{B0}, 31% rain.", "What city are you in?"].enumerated() { c.bubble.fail(t); snap(c.bubble.view!, "\(a[1])/ans\(i).png") }
+            for (i, t) in ["82% and charging.", "All done. 12 pages sent to Google.\nIt may take a few days to show up.", "They won 24 to 10.\nespn.com", "Tell me how you like things done and say \"remember.\"\nAnd flag it when I get something wrong so I can do it your way.", "It\u{2019}s 77\u{B0} and clear in Miami.\nHigh 81\u{B0}, low 67\u{B0}, 31% rain.", "What city are you in?"].enumerated() { c.bubble.fail(t); c.bubble.finish(); snap(c.bubble.view!, "\(a[1])/ans\(i).png") }
+            c.bubble.type("3 of 12 are in.", more: false, soft: true); c.bubble.finish(); snap(c.bubble.view!, "\(a[1])/note.png")
             exit(0)
         default: print("usage"); exit(1)
         }

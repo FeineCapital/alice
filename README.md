@@ -10,7 +10,7 @@ A voice assistant for your Mac. Say "Alice", then keep talking. She stays with y
 - **Starts before you finish.** "Open YouTube and play a song" opens YouTube while you are still on the second half.
 - **Works in Chrome with nothing to install there:** YouTube, SoundCloud, Gmail, X, Discord, and any other page.
 - **Answers in a small bubble:** weather, battery, scores, whatever you ask.
-- **Asks before anything goes out.** Every message, post, delete or payment shows you the exact text and who it goes to, and waits for your OK. If you like, **Send without asking** in settings lets chat messages in Discord and iMessage go right away. Emails, posts, deleting and paying always ask. She never types passwords or card numbers.
+- **Asks before anything goes out.** Every message, post, delete or payment shows you the exact text and who it goes to, and waits for your OK. Turn on **Hands-free** in settings and what you tell her to do just happens: messages, emails, posts and deleting. Things that can't be taken back show for a few seconds first, so you can say "stop". Paying always asks, and you can answer out loud. Reposts, likes and bookmarks happen as soon as you ask for them, since each one can be undone. She never types passwords or card numbers.
 - **Leaves "I am a human" checks to you.** When a site wants a real person, Alice asks you for that one click, then carries on.
 - **Light.** A small native Swift app that sits near zero CPU while it waits. Speech is recognized on your Mac.
 
@@ -48,14 +48,17 @@ A copy you build can also repair itself: say "fix it" after something goes wrong
 | "Play the second one", "pause", "next song" | Works without saying the name again |
 | "Open the Lighthouse server and say hey everyone" | Writes the message, then waits for you to say "send" |
 | "What's the weather tomorrow?" | Answers in the bubble |
+| "Repost this" | Reposts the post in front of you. "Undo the repost" takes it back |
+| "When I say calendar, I mean Google Calendar" | Remembers it, and every command follows it from then on |
 | "Remember that I take the train to work" | Keeps it for next time. See or change it all in settings, under Memory |
+| "How many fingers am I holding up?" | Opens Photo Booth, looks, and answers |
 | "Turn off" | The microphone shuts off completely. Control+J brings Alice back |
 
 Click the notch, the dot or the app icon for settings.
 
 ## What leaves your Mac
 
-Your words, as text, and the page or window Alice needs for a task go to Anthropic's API. What you ask Alice to remember stays in a file on your Mac and goes to Anthropic with your requests. Weather sends a city to Open-Meteo. If you press **Report a bug**, you see exactly what goes to the developer before you send it. Alice asks GitHub a few times a day whether there is a new version. Nothing else is collected. The action log and bug reports stay on your Mac, unless you tell Alice to "fix it", which sends the latest reports and this source code to Anthropic.
+Your words, as text, and the page or window Alice needs for a task go to Anthropic's API. What you ask Alice to remember stays in a file on your Mac and goes to Anthropic with your requests. If you ask Alice to look at you, she opens Photo Booth and that one picture goes to Anthropic too. She never uses the camera unless you ask. Weather sends a city to Open-Meteo. If you press **Report a bug**, you see exactly what goes to the developer before you send it. Alice asks GitHub a few times a day whether there is a new version. Nothing else is collected. The action log and bug reports stay on your Mac, unless you tell Alice to "fix it", which sends the latest reports and this source code to Anthropic.
 
 ## The code
 

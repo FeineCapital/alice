@@ -298,8 +298,56 @@ final class AX {
         return label(e)
     }
 
+    static var canSee: Bool {
+        #if TESTCLI
+        if ProcessInfo.processInfo.environment["BLIND"] != nil { return false }
+        #endif
+        return CGPreflightScreenCaptureAccess()
+    }
+    /// The first time, macOS has to be asked before Alice shows up in the list.
+    static func askToSee() {
+        #if TESTCLI
+        print("SETTINGS opened")
+        #else
+        if firstAsk("screen") { CGRequestScreenCaptureAccess() }
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+        #endif
+    }
+
+    /// Opens Photo Booth, waits until the camera shows something, and takes a picture of that window only.
+    func camera(_ id: String = "com.apple.PhotoBooth") async throws -> String {
+        guard Self.canSee else { throw Failure(Eyes.blind) }
+        guard let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { throw Failure("Photo Booth isn't on this Mac.") }
+        let cold = NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty, conf = NSWorkspace.OpenConfiguration(); conf.activates = true
+        _ = try await NSWorkspace.shared.openApplication(at: u, configuration: conf)
+        let end = Date().addingTimeInterval(7); var seen: Date?, last: CGImage?
+        while Date() < end {
+            try Task.checkCancellation()
+            if let c = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+               let w = c.windows.filter({ $0.owningApplication?.bundleIdentifier == id && $0.frame.width > 200 && $0.frame.height > 150 }).max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) {
+                let cfg = SCStreamConfiguration(), k = min(2, 1000 / max(w.frame.width, w.frame.height)); cfg.width = Int(w.frame.width * k); cfg.height = Int(w.frame.height * k); cfg.showsCursor = false
+                if let i = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: w), configuration: cfg) {
+                    last = i; if seen == nil { seen = Date() }
+                    // The camera needs a moment to wake up; until then the window is one flat color
+                    if Self.lively(i), Date().timeIntervalSince(seen!) > (cold ? 0.9 : 0.05) { break }
+                }
+            }
+            try await Task.sleep(nanoseconds: 120_000_000)
+        }
+        guard let i = last, let j = NSBitmapImageRep(cgImage: i).representation(using: .jpeg, properties: [.compressionFactor: 0.7]) else { throw Failure("Photo Booth didn't show a picture.") }
+        return j.base64EncodedString()
+    }
+    /// True when the middle of a picture has real light and dark in it.
+    static func lively(_ i: CGImage) -> Bool {
+        let n = 24; var px = [UInt8](repeating: 0, count: n * n)
+        guard let g = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return true }
+        g.draw(i, in: CGRect(x: -n / 3, y: -n / 3, width: n * 5 / 3, height: n * 5 / 3))
+        let v = px.map(Double.init), mean = v.reduce(0, +) / Double(v.count), spread = (v.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(v.count)).squareRoot()
+        return mean > 14 && spread > 9
+    }
+
     func screenshot() async throws -> String {
-        guard CGPreflightScreenCaptureAccess() else { if Self.firstAsk("screen") { CGRequestScreenCaptureAccess() }; throw Failure("I need Screen Recording access. Turn on Alice in System Settings, Privacy & Security, Screen Recording.") }
+        guard Self.canSee else { throw Failure(Eyes.blind) }
         let c = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let d = c.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? c.displays.first else { throw Failure("No display.") }
         let mine = c.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }

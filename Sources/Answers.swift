@@ -91,14 +91,15 @@ enum Answers {
         func at(_ k: String, _ i: Int) -> Int { let a = d[k] as? [Any] ?? []; return i < a.count ? n(a[i]) : 0 }
         func line(_ i: Int) -> String { "high \(at("temperature_2m_max", i))°, low \(at("temperature_2m_min", i))°, \(at("precipitation_probability_max", i))% \(sky(at("weather_code", i)) == "snowy" ? "snow" : "rain")" }
         switch day {
-        case "tomorrow": return "Tomorrow in \(p.name): \(sky(at("weather_code", 1))), \(line(1))."
+        case "tomorrow": return "Tomorrow in \(p.name): \(sky(at("weather_code", 1))).\nH\(line(1).dropFirst())."
         case "week":
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
             let o = DateFormatter(); o.dateFormat = "EEE"
-            return "\(p.name): " + days.indices.map { i in "\(i == 0 ? "Today" : f.date(from: days[i]).map(o.string) ?? days[i]): \(at("temperature_2m_max", i))° \(sky(at("weather_code", i)))" }.joined(separator: ", ")
+            let all = days.indices.map { i in "\(i == 0 ? "Today" : f.date(from: days[i]).map(o.string) ?? days[i]): \(at("temperature_2m_max", i))° \(sky(at("weather_code", i)))" }
+            return "\(p.name) this week:\n" + stride(from: 0, to: all.count, by: 2).map { all[$0..<min($0 + 2, all.count)].joined(separator: ", ") }.joined(separator: "\n")
         default:
             let t = n(c["temperature_2m"]), feels = n(c["apparent_temperature"])
-            return "It's \(t)° and \(sky(n(c["weather_code"]))) in \(p.name)\(abs(t - feels) > 4 ? ", feels like \(feels)°" : ""). H\(line(0).dropFirst())."
+            return "It's \(t)° and \(sky(n(c["weather_code"]))) in \(p.name)\(abs(t - feels) > 4 ? ", feels like \(feels)°" : "").\nH\(line(0).dropFirst())."
         }
     }
 

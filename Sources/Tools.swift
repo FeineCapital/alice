@@ -8,6 +8,10 @@ final class Tools {
     private var timers: [DispatchSourceTimer] = []
     /// When text the user didn't say last came in: a page, an email, a chat or a window.
     private var readOutside = Date.distantPast
+    /// One heads-up covers a whole batch, such as deleting ten things in a row.
+    private var warned = Date.distantPast
+    /// When the user last asked to be looked at. "How about now?" keeps working for a while.
+    private var lookedAt = Date.distantPast
     init(_ c: Controller) { ui = c }
 
     private func off<T>(_ f: @escaping () throws -> T) async throws -> T {
@@ -16,17 +20,40 @@ final class Tools {
 
     /// Shows the exact text and recipient. Returns nil when approved, otherwise what to tell Claude.
     private func confirm(_ verb: String, to: String, text: String, chat: Bool = false) async throws -> String? {
-        if verb == "Send", Safety.maySend(on: ui.autoSend, chat: chat, text: text, said: ui.said, readOutside: Date().timeIntervalSince(readOutside) < 600) {
+        // For a bare click the button's own name says what it does
+        let act = verb == "Click" ? to.components(separatedBy: " in ")[0] : verb
+        let go = Safety.go(on: ui.autoSend, label: act, place: to, text: text, chat: chat, said: ui.said)
+        if go != .ask {
             try Task.checkCancellation()
-            Log.action("sent without asking: \(to)")
-            ui.bubble.show("\(to): \(text)", autoHide: 4)
+            let kind = Status.gerund(act.lowercased().components(separatedBy: CharacterSet.letters.inverted).first ?? "") ?? "Doing"
+            if case .after(let secs) = go, Date().timeIntervalSince(warned) > 45 {
+                try await ui.headsUp("\(kind == "Doing" ? act : kind): \(to)", detail: text.isEmpty ? "Say stop to keep it." : text, secs: secs); warned = Date()
+            } else if !text.isEmpty { ui.bubble.show("To \(to)\n\(text)", autoHide: 4) }
+            Log.action("hands-free: \(verb) to \(to)")
             return nil
         }
         let head = verb.lowercased() == "send" ? "Send to \(to)" : "\(verb): \(to)"
-        switch await ui.confirm(text.isEmpty ? head : "\(head)\n\n\(text)", ok: verb.count > 12 ? "Send" : verb) {
+        switch await ui.confirm(text.isEmpty ? head : "\(head)\n\n\(text)", ok: Safety.act(verb)) {
         case .approved: Log.action("approved: \(verb) to \(to)"); if verb == "Send" { ui.pill.say("Sending") }; return nil
         case .cancelled: Log.action("cancelled: \(verb) to \(to)"); if !Task.isCancelled { ui.pill.say("Cancelled") }; return "The user cancelled. Nothing was sent. Stop here."
         case .edit(let s): return "Not sent. The user said: \(s)"
+        }
+    }
+
+    /// Photo Booth, right now. The camera is only used when the user asked for it.
+    func lookAtUser() async throws -> [[String: Any]] {
+        let d = try await ax.camera()
+        lookedAt = Date(); readOutside = Date()
+        return [["type": "text", "text": "Photo Booth right now. This is the user, live and mirrored:"], ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d]]]
+    }
+    /// The picture that goes along with a question about the user or their screen. Nil when there is nothing to look at.
+    func glance(for said: String) async throws -> [[String: Any]]? {
+        switch Eyes.wanted(said) {
+        case .me: Log.action("look at user"); return try await lookAtUser()
+        case .screen:
+            Log.action("look at screen"); let d = try await ax.screenshot(); readOutside = Date()
+            return [["type": "text", "text": "The user's screen right now:"], ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d]]]
+        case nil: return nil
         }
     }
 
@@ -51,16 +78,31 @@ final class Tools {
     func run(_ name: String, _ a: [String: Any], reads: Bool = false) async throws -> Any {
         let s = { (k: String) in (a[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         let n = { (k: String) in (a[k] as? NSNumber)?.intValue }
+        if name != "fail", ui.state == .working { ui.pill.now(Status.word(name, a)) }
         if name != "ask_user" && name != "fail" { Log.action("\(name) " + ["site", "action", "target", "query", "name", "person", "to", "url", "ref", "label", "onto", "level", "delta", "minutes"].compactMap { k in a[k].map { "\(k)=\($0)" } }.joined(separator: " ")) }
         defer {
             let quiet = name == "site" && ["send", "pause", "resume", "next", "previous", "play", "like", "likes", "skip", "fullscreen"].contains(s("action").lowercased())
             if ["page_read", "page_act", "app_read", "screenshot", "hand_over", "messages"].contains(name) && s("action") != "send" || name == "site" && !quiet && reads || name == "chrome" && reads { readOutside = Date() }
         }
         switch name {
+        case "site" where s("site") == "x" && ["repost", "like", "bookmark", "unrepost", "unlike", "unbookmark"].contains(s("action").lowercased()):
+            let what = s("action").lowercased()
+            // Claude may only do this when the user asked. A page can't.
+            if reads, !Safety.askedFor(what.hasPrefix("un") ? String(what.dropFirst(2)) : what, said: ui.said), let no = try await confirm(what.capitalized, to: "this post on X", text: "") { return no }
+            let t = try await site("x", what, only(a, ["url"])) as? String ?? "Done"
+            ui.pill.say(t); return t + "."
         case "site": return try await site(s("site"), s("action").lowercased(), only(a, ["query", "text", "url", "index", "to", "subject", "target", "server"]))
         case "chrome": return try await chrome(s("action"), s("target"), reads)
         case "hand_over": return try await handOver(s("what"))
-        case "page_read": return try await ext("page.read", ["full": a["full"] as? Bool ?? false])
+        case "page_read":
+            let full = ["full": a["full"] as? Bool ?? false], want = s("wait_for").components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            var r = try await ext("page.read", full)
+            guard !want.isEmpty else { return r }
+            // One long look instead of many short ones. Every extra look is another trip to Claude.
+            let end = Date().addingTimeInterval(90)
+            func there() -> Bool { let t = "\(r)"; return want.contains { t.localizedCaseInsensitiveContains($0) } }
+            while !there(), Date() < end { try await Task.sleep(nanoseconds: 1_000_000_000); r = try await ext("page.read", full) }
+            return there() ? r : "Waited 90 seconds and it still doesn't say that. The page now:\n\(r)"
         case "page_act": return try await ext("page.act", only(a, ["action", "ref", "text", "enter"]))
         case "open_app":
             guard let u = Mac.findApp(s("name")) else { throw Failure("No app named \(s("name")).") }
@@ -91,7 +133,7 @@ final class Tools {
             return try await Answers.weather(Answers.home!, day: s("day"))
         case "note": try await Mac.note(s("text")); ui.pill.say("Note saved"); return "Saved."
         case "remember":
-            if reads, !Memory.wasAsked(ui.said) { throw Failure("Only save something when the user asks you to remember it.") }
+            if reads, !Memory.wasAsked(ui.said) { Log.action("not saved, nobody asked for it"); throw Failure("Not saved. Only save something when the user asks you to keep it.") }
             try Memory.add(s("fact")); ui.memory.reload(); ui.pill.say("Got it"); return "Saved."
         case "forget":
             if reads, ui.said.suffix(3).joined(separator: " ").range(of: "\\b(forget|remove|delete|erase|clear)\\b", options: [.regularExpression, .caseInsensitive]) == nil { throw Failure("Only take something out when the user asks.") }
@@ -112,6 +154,9 @@ final class Tools {
             let (p, q) = try await off { () -> (CGPoint, CGPoint) in ax.front(); usleep(150_000); return (try ax.center(r), try ax.center(t)) }
             return try await drag(p, q, what: "", onto: "")
         case "app_act": return try await appAct(s("action"), n("ref"), a["text"] as? String ?? "")
+        case "look_at_user":
+            guard ui.said.suffix(3).contains(where: { Eyes.wanted($0) == .me }) || Date().timeIntervalSince(lookedAt) < 240 else { throw Failure("Only look through the camera when the user asks you to look at them.") }
+            return try await lookAtUser()
         case "screenshot":
             let d = try await ax.screenshot()
             return [["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d]]]
@@ -150,8 +195,10 @@ final class Tools {
         var r = try await pages.call(cmd, args)
         var approved = false
         if let c = r["confirm"] as? [String: Any], let then = c["then"] as? [String: Any], let next = then["cmd"] as? String {
-            let to = c["to"] as? String ?? "", text = c["text"] as? String ?? ""
-            if let no = try await confirm(c["verb"] as? String ?? "Send", to: to, text: text, chat: next == "discord.send") {
+            let to = c["to"] as? String ?? "", text = c["text"] as? String ?? "", verb = c["verb"] as? String ?? "Send"
+            // Nothing written goes out here, it can be undone, and they said it themselves
+            if text.isEmpty, Safety.askedFor(verb, said: ui.said) { Log.action("asked for: \(verb)") }
+            else if let no = try await confirm(c["verb"] as? String ?? "Send", to: to, text: text, chat: next == "discord.send") {
                 // An unsent message shouldn't stay in the box
                 if next == "discord.send" { _ = try? await pages.call("discord.clear", then["args"] as? [String: Any] ?? [:]) }
                 return no

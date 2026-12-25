@@ -58,10 +58,12 @@ if (!window.__alice) window.__alice = (() => {
     return { confirm: { verb: verb || label(el).slice(0, 30) || 'Click unlabeled button', to: o.to, text: o.text, then } };
   };
 
-  J.fire = el => {
-    el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  // `still`: press it where it is, without moving the page or hovering
+  J.fire = (el, still) => {
+    const at = el.getBoundingClientRect(), top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+    if (!still && !(top && (el.contains(top) || top.contains(el) && top !== document.body && top !== document.documentElement))) el.scrollIntoView({ block: 'center', behavior: 'instant' });
     const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, button: 0 };
-    el.dispatchEvent(new PointerEvent('pointerover', o)); el.dispatchEvent(new MouseEvent('mouseover', o));
+    if (!still) { el.dispatchEvent(new PointerEvent('pointerover', o)); el.dispatchEvent(new MouseEvent('mouseover', o)); }
     el.dispatchEvent(new PointerEvent('pointerdown', { ...o, buttons: 1, pointerId: 1, isPrimary: true })); el.dispatchEvent(new MouseEvent('mousedown', { ...o, buttons: 1 }));
     if (editable(el)) el.focus();
     el.dispatchEvent(new PointerEvent('pointerup', { ...o, pointerId: 1, isPrimary: true })); el.dispatchEvent(new MouseEvent('mouseup', o));

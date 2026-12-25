@@ -31,13 +31,14 @@ enum Memory {
         }
     }
     static func add(_ s: String) throws {
-        var t = s.trimmingCharacters(in: CharacterSet(charactersIn: " .,\n")); t = t.prefix(1).uppercased() + t.dropFirst()
+        var t = s.replacingOccurrences(of: "^\\s*(?:please )?(?:remember|memorize)(?: that| this)?\\s*[:,]?\\s+", with: "", options: [.regularExpression, .caseInsensitive]).trimmingCharacters(in: CharacterSet(charactersIn: " .,:\n")); t = t.prefix(1).uppercased() + t.dropFirst()
         guard t.count > 2 else { throw Failure("Remember what?") }
         guard !isSecret(t) else { throw Failure("I don't keep passwords or card numbers.") }
         var all = facts
         if all.contains(where: { $0.lowercased() == t.lowercased() }) { return }
         guard all.count < most else { throw Failure("My memory is full. Take something out in settings.") }
         all.append(t); facts = all
+        guard facts.contains(String(t.prefix(240)).trimmingCharacters(in: .whitespaces)) else { throw Failure("I couldn't save that. Try again.") }
     }
     /// Takes out what matches every word that matters. Nothing is taken out when that isn't clear.
     static func drop(_ about: String) throws {
@@ -64,16 +65,50 @@ enum Memory {
         }
     }
     private static func plain(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "\u{2019}", with: "'").trimmingCharacters(in: CharacterSet(charactersIn: " .,!?\"'\u{201C}\u{201D}\u{2018}")) }
-    /// True when an instant command would miss something the user saved, so Claude has to take it.
+    /// Words too common to say what a command is about.
+    private static let dull: Set<String> = ["open", "go", "to", "the", "a", "an", "my", "me", "up", "on", "in", "at", "of", "it", "this", "that", "is", "are", "and", "or", "please", "for", "with", "from", "now", "get", "show", "pull", "take", "hop", "head", "over", "onto", "into", "bring", "switch", "launch", "start", "load", "visit", "check", "look", "some", "new", "one", "i", "you", "your", "alice", "hey", "can", "could", "would", "want", "need", "do", "does", "turn", "set", "make", "put", "page", "tab", "app", "website", "site", "what", "what's", "whats", "how", "play", "search", "find", "close", "quit", "not", "no", "be", "will", "just", "only", "when", "if", "tell", "say", "mean", "remember", "like", "love", "care", "prefer"]
+    /// What a command does. A saved rule with "always" or "every" is about all commands of that kind.
+    private static let kinds: Set<String> = ["open", "play", "search", "find", "check", "close", "message", "text", "note", "turn", "reply", "repost", "like"]
+    private static func words(_ s: String) -> [String] {
+        plain(s).components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "'#")).inverted).filter { !$0.isEmpty }
+            .map { w in let t = w.hasSuffix("'s") ? String(w.dropLast(2)) : w; return t.count > 3 && t.hasSuffix("s") && !t.hasSuffix("ss") ? String(t.dropLast()) : t }
+    }
+    /// True when something the user saved touches this command, so the saved words decide and not the quick meaning.
     static func needed(for said: String) -> Bool {
-        guard !facts.isEmpty else { return false }
+        let all = facts
+        guard !all.isEmpty else { return false }
         let s = plain(said)
         if s.range(of: "\\b(?:something|anything|music|songs?|stuff|videos?)\\b.*\\bi(?:'d|'ll|'m)?\\b|\\b(?:my|the) (?:usual|favou?rites?)\\b", options: .regularExpression) != nil { return true }
-        return names.contains { s.range(of: "(?<![a-z0-9])" + NSRegularExpression.escapedPattern(for: $0) + "(?![a-z0-9])", options: .regularExpression) != nil }
+        if names.contains(where: { s.range(of: "(?<![a-z0-9])" + NSRegularExpression.escapedPattern(for: $0) + "(?![a-z0-9])", options: .regularExpression) != nil }) { return true }
+        let mine = Set(words(s)), about = mine.subtracting(dull), does = mine.intersection(kinds)
+        return all.contains { f in
+            let w = Set(words(f))
+            if !about.isDisjoint(with: w) { return true }
+            return !does.isDisjoint(with: w) && !w.isDisjoint(with: ["alway", "never", "every", "any", "anything", "everything", "whenever", "all"])
+        }
+    }
+
+    // What Claude made of a command, given what is saved. The next time it runs right away, until the saved list changes.
+    private static let store = UserDefaults.standard
+    private static var stamp: String { facts.joined(separator: "\n") }
+    static func learned(_ said: String) -> (tool: String, input: [String: Any])? {
+        guard store.string(forKey: "learnedFrom") == stamp, let j = (store.dictionary(forKey: "learned") as? [String: String])?[plain(said)],
+              let o = (try? JSONSerialization.jsonObject(with: Data(j.utf8))) as? [String: Any], let t = o["tool"] as? String, let i = o["input"] as? [String: Any] else { return nil }
+        return (t, i)
+    }
+    /// Only for opening things. Nothing that sends, writes or should be different every time.
+    static func learn(_ said: String, _ tool: String, _ input: [String: Any]) {
+        let act = input["action"] as? String ?? ""
+        guard tool == "open_app" || tool == "chrome" && act == "open" || tool == "site" && input["site"] as? String == "discord" && act == "open", needed(for: said), said.split(separator: " ").count <= 10,
+              let d = try? JSONSerialization.data(withJSONObject: ["tool": tool, "input": input]) else { return }
+        var all = store.string(forKey: "learnedFrom") == stamp ? store.dictionary(forKey: "learned") as? [String: String] ?? [:] : [:]
+        if all.count > 80 { all = [:] }
+        all[plain(said)] = String(decoding: d, as: UTF8.self)
+        store.set(all, forKey: "learned"); store.set(stamp, forKey: "learnedFrom")
     }
     /// Claude may only add something when the user just asked for it, so a web page or an email can't plant anything.
     static func wasAsked(_ said: [String]) -> Bool {
-        said.suffix(3).joined(separator: " ").range(of: "\\b(remember|don'?t forget|from now on|keep in mind|always|never(?! mind)|call me|my name)\\b", options: [.regularExpression, .caseInsensitive]) != nil
+        said.suffix(3).joined(separator: " ").replacingOccurrences(of: "\u{2019}", with: "'").range(of: "\\b(remember|memory|memorize|don'?t (ever )?forget|from now on|going forward|next time|in (the )?future|keep in mind|always|never(?! mind)|whenever|every time|learn|know that|that means|i mean|i meant|(if|when) i (say|tell|ask|mention)|i prefer|i'd prefer|call me|my name)\\b", options: [.regularExpression, .caseInsensitive]) != nil
     }
 }
 

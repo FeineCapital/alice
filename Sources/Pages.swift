@@ -13,6 +13,11 @@ final class Pages {
         return Mac.chromeID
         #endif
     }
+    #if TESTCLI
+    static let xHosts = ["x.com", "twitter.com", "127.0.0.1"]
+    #else
+    static let xHosts = ["x.com", "twitter.com"]
+    #endif
     private(set) var on = false
     /// Tests are locked to one window of their own.
     private var front: String {
@@ -200,7 +205,7 @@ final class Pages {
         else { t = try await visit("https://mail.google.com/mail/u/0/" + hash, nil) }
         return try await read(t, "gmList")
     }
-    static let sc = ["soundcloud.com"], yt = ["www.youtube.com"], xx = ["x.com", "twitter.com"], gm = ["mail.google.com"], dc = ["discord.com"]
+    static let sc = ["soundcloud.com"], yt = ["www.youtube.com"], xx = xHosts, gm = ["mail.google.com"], dc = ["discord.com"]
 
     func call(_ cmd: String, _ a: [String: Any]) async throws -> [String: Any] {
         func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
@@ -241,6 +246,13 @@ final class Pages {
         case "site.x.notifications": return try await read(visit("https://x.com/notifications", Self.xx), "xRead", ["notifications"])
         case "site.x.replies": return try await read(visit("https://x.com/notifications/mentions", Self.xx), "xRead", ["replies"])
         case "site.x.post": return try await draft(visit("https://x.com/intent/post?text=" + enc(try need("text")), nil), "xSend", "x.send")
+        case "site.x.repost", "site.x.like", "site.x.bookmark", "site.x.unrepost", "site.x.unlike", "site.x.unbookmark":
+            let what = String(cmd.dropFirst(7)), url = a["url"] as? String ?? ""
+            if url.range(of: "status/\\d+", options: .regularExpression) != nil { return try await dict(page(visit(url, Self.xx), "xAct", [what, url])) }
+            // Only what is in front of the user, never a tab they can't see
+            let t = try await active()
+            guard Self.xx.contains(t.host) else { throw Failure("X isn't in front.") }
+            return dict(try await page(t, "xAct", [what]))
         case "site.x.reply":
             var url = a["url"] as? String ?? ""; if url.isEmpty { url = try await active().url }
             guard let r = url.range(of: "status/\\d+", options: .regularExpression) else { throw Failure("Which post? Open it or pass its url.") }

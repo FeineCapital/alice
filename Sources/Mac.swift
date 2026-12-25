@@ -47,6 +47,9 @@ enum Mac {
     }
 
     static func open(_ url: URL) async throws {
+        #if TESTCLI
+        if ProcessInfo.processInfo.environment["REAL"] == nil { print("WOULD OPEN", url.lastPathComponent); return }
+        #endif
         let c = NSWorkspace.OpenConfiguration(); c.activates = true
         _ = try await NSWorkspace.shared.openApplication(at: url, configuration: c)
     }
@@ -252,6 +255,9 @@ enum Mac {
     }
 
     static func note(_ t: String) async throws {
+        #if TESTCLI
+        print("WOULD NOTE", t); return
+        #endif
         let html = t.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: "\n", with: "<br>")
         try await osa("on run argv\ntell application \"Notes\" to make new note with properties {body:item 1 of argv}\nend run", [html])
     }
