@@ -92,7 +92,8 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               { row("City for weather", well) }])
         card([{ row("Chrome control", self.chromeOn, value: self.chrome, tip: "Lets Alice read and click inside pages.") },
               { row("Permissions", self.allow, value: self.rights) },
-              { row("Bugs", self.fix, value: self.bugs) }])
+              { row("Bugs", self.fix, value: self.bugs) },
+              { row("Something wrong?", chip("Report a bug", #selector(self.report))) }])
 
         let links = [TextLink("Tour", self, #selector(tour)), TextLink("Action log", self, #selector(openLog)), TextLink("Bug reports", self, #selector(reports)), TextLink("Quit Alice", self, #selector(quitApp))]
         // Even gaps between the words, edges on the cards
@@ -168,6 +169,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     @objc private func openAccess() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(missing)")!) }
     @objc private func fixThem() { if Fixer.canFix { c.fixBugs() } else { c.openBugs() } }
     @objc private func reports() { c.openBugs() }
+    @objc private func report() { c.report.show() }
     @objc private func tour() { window?.close(); c.tour() }
     @objc private func openLog() { c.openLog() }
     @objc private func quitApp() { c.quit() }

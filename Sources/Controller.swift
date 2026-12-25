@@ -12,6 +12,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let fixer = Fixer()
     private var notch: Notch?
     private lazy var welcome = Welcome(self)
+    private(set) lazy var report = Report(self)
     private(set) lazy var dash = Dashboard(self)
     var talking: Bool { session }
     private(set) var state = State.idle
@@ -262,6 +263,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if nothingYet, Live.isFix(whole, recent: Date().timeIntervalSince(Bugs.lastAt) < 900) { fixBugs(); return }
         if nothingYet, Live.isReport(whole) {
             Bugs.save("Reported by the user", sentence: text)
+            if whole.hasPrefix("report") {     // "report a bug, it opened two tabs" fills in the rest
+                let rest = text.replacingOccurrences(of: "^.*?\\bbug\\b[\\s,.:]*", with: "", options: [.regularExpression, .caseInsensitive])
+                report.show(rest.prefix(1).uppercased() + rest.dropFirst()); if task == nil { self.rest() }; return
+            }
             pill.say("Bug saved")
             if task == nil { rest() }
             return

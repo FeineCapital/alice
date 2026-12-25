@@ -24,6 +24,7 @@ strip -x "$APP/Contents/MacOS/Alice"
 cp Info.plist "$APP/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$APP/Contents/Info.plist"
 [ -n "$REL" ] || plutil -replace AliceSource -string "$PWD" "$APP/Contents/Info.plist"   # where "fix it" finds the code
+[ -n "${REPORT_URL:-}" ] && plutil -replace AliceReports -string "$REPORT_URL" "$APP/Contents/Info.plist"   # where "Report a bug" goes; only in local.env, never in the source
 cp page/*.js "$APP/Contents/Resources/page/"
 cp AppIcon.icns "$APP/Contents/Resources/"
 # A stable local signing identity keeps macOS permissions across rebuilds. Without one, sign ad hoc.

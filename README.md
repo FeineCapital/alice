@@ -52,7 +52,7 @@ Click the notch, the dot or the app icon for settings.
 
 ## What leaves your Mac
 
-Your words, as text, and the page or window Alice needs for a task go to Anthropic's API. Weather sends a city to Open-Meteo. Nothing else is collected. The action log and bug reports stay on your Mac, unless you tell Alice to "fix it", which sends the latest reports and this source code to Anthropic.
+Your words, as text, and the page or window Alice needs for a task go to Anthropic's API. Weather sends a city to Open-Meteo. If you press **Report a bug**, you see exactly what goes to the developer before you send it. Nothing else is collected. The action log and bug reports stay on your Mac, unless you tell Alice to "fix it", which sends the latest reports and this source code to Anthropic.
 
 ## The code
 

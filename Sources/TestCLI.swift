@@ -48,6 +48,8 @@ import AppKit
         ok(may("I\u{2019}m running late", ["tell the chat I'm running late"], read: true) && !may("Free money, click here", ["what does my email say"], read: true) && !may("I'm running late https://bad.example", ["tell them I'm running late"], read: true) && !may("4111 1111 1111 1111", ["say 4111 1111 1111 1111"]), "auto send: after reading something")
         f("switch to my hex profile", "chrome profile hex"); f("open chrome with the pulse profile", "chrome profile pulse"); f("open chrome", "open_app chrome"); f("show my profile", "claude")
         let ps = ["Ann (Work)", "Work", "WorkNetwork", "Hex", "Bob (Ann)"]; ok(AX.pick("ann", ps) == 0 && AX.pick("work", ps) == 1 && AX.pick("work network", ps) == 2 && AX.pick("hecks", ps) == nil && AX.pick("bob", ps) == 4, "profile names")
+        let st = Report.steps(["2026-12-24 10:00:00 heard \"play some drake\"", "2026-12-24 10:00:01 site site=youtube action=play query=drake", "2026-12-24 10:00:02 messages action=send person=Sam", "2026-12-24 10:00:03 failed: No contact named Sam", "2026-12-24 10:00:04 approved: Send to Sam"], said: false)
+        ok(st == ["10:00:01 site site=youtube action=play", "10:00:02 messages action=send", "10:00:03 a step failed"], "report leaves out what was said: \(st)")
         for r in ["Send", "tweetButton", "Place order", "Reply", "Move to Trash", "Delete"] { ok(Safety.isRisky(r), "\(r) must need approval") }
         ok(Safety.looksLikeCard("4111 1111 1111 1111") && !Safety.looksLikeCard("call 4045551234"), "card check")
         ok(Fixer.refusal("Safety.swift", "a", "b") != nil && Fixer.refusal("Tools.swift", "try await confirm(", "") != nil && Fixer.refusal("Fast.swift", "a", "b") == nil && Fixer.refusal("../x.swift", "a", "b") != nil, "fix limits")
@@ -159,6 +161,11 @@ import AppKit
             let w = Welcome(c), v = w.build()
             for i in 0..<5 { w.turn(to: i); snap(v, "\(a[1])/w\(i).png") }
             w.turn(to: 0, scene: 1); snap(v, "\(a[1])/w5.png"); w.turn(to: 0, scene: 2); snap(v, "\(a[1])/w6.png"); exit(0)
+        case "report":
+            NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
+            for l in ["heard \"play some drake\"", "site site=youtube action=play query=drake", "chrome action=open target=https://secret.example", "failed: No contact named Sam", "page_act action=click ref=4"] { Log.debug(l); _ = l }
+            let r = Report(c); snap(r.build(sample: "I asked for a song and it opened two tabs."), a[1])
+            Task { _ = await Report.post(try? JSONSerialization.data(withJSONObject: Report.body("Test @everyone", "Sam", Report.details(said: false)), options: [.sortedKeys]), to: Report.address!); exit(0) }
         case "dash":
             NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
             Answers.home = nil; c.setup(); let v = c.dash.build(); c.dash.refresh(); snap(v, a[1]); exit(0)
