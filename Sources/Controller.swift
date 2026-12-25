@@ -529,8 +529,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (t, p) in [("Microphone", "Microphone"), ("Speech Recognition", "SpeechRecognition"), ("Accessibility", "Accessibility"), ("Screen Recording", "ScreenCapture"), ("Full Disk Access", "AllFiles"), ("Automation", "Automation"), ("Contacts", "Contacts")] { add(t, #selector(openPrivacy(_:)), rep: p, to: pm) }
         pi.submenu = pm; m.addItem(pi)
         add("Start at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
-        let n = Bugs.open().count
-        add(fixer.ready != nil ? "Install fix..." : n == 0 ? "No bugs saved" : (Fixer.canFix ? "Fix saved bugs (\(n))" : "\(n) saved bugs"), (n == 0 && fixer.ready == nil) || !Fixer.canFix ? #selector(openBugs) : #selector(fixBugs))
+        if Fixer.canFix, fixer.ready != nil || !Bugs.open().isEmpty { add(fixer.ready != nil ? "Install fix..." : "Fix saved bugs", #selector(fixBugs)) }
         add("Bug reports", #selector(openBugs))
         add("Action log", #selector(openLog))
         m.addItem(.separator())

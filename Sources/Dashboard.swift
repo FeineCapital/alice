@@ -11,10 +11,10 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private unowned let c: Controller
     private var window: NSWindow?
     private var timer: Timer?, outside: Any?
-    private let status = NSTextField(labelWithString: ""), spend = NSTextField(labelWithString: ""), chrome = NSTextField(labelWithString: ""), rights = NSTextField(labelWithString: ""), bugs = NSTextField(labelWithString: "")
+    private let status = NSTextField(labelWithString: ""), spend = NSTextField(labelWithString: ""), chrome = NSTextField(labelWithString: ""), rights = NSTextField(labelWithString: "")
     private let mark = Mark(), mic = Toggle(), wake = Toggle(), login = Toggle(), auto = Toggle(), city = NSTextField()
     private let models = Segments(Brain.models.map { $0.0.components(separatedBy: " ")[0] }, each: 68)
-    private var hotkey: Chip!, chromeOn: Chip!, allow: Chip!, fix: Chip!
+    private var hotkey: Chip!, chromeOn: Chip!, allow: Chip!
     private var missing = "", notice = "", noticeUntil = Date.distantPast
     private static let access = [("Microphone", "Microphone"), ("Speech", "SpeechRecognition"), ("Accessibility", "Accessibility"), ("Screen", "ScreenCapture"), ("iMessage", "AllFiles")]
     // The grid: every row is 44 high, every control ends on the same line.
@@ -78,7 +78,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
         for (t, a) in [(mic, #selector(flipMic)), (wake, #selector(flipWake)), (login, #selector(flipLogin)), (auto, #selector(flipAuto))] { t.target = self; t.action = a }
         hotkey = chip("", #selector(newHotkey)); hotkey.name = c.hotkeyName
-        chromeOn = chip("Turn on", #selector(turnOnChrome)); allow = chip("Allow iMessage", #selector(openAccess)); fix = chip("Fix", #selector(fixThem))
+        chromeOn = chip("Turn on", #selector(turnOnChrome)); allow = chip("Allow iMessage", #selector(openAccess))
         models.onPick = { [weak self] i in Brain.model = Brain.models[i].1; self?.c.brain.reset(); self?.refresh() }
 
         city.isBordered = false; city.drawsBackground = false; city.focusRingType = .none; city.textColor = Style.ink; city.font = Style.sans(13); city.alignment = .right
@@ -98,7 +98,6 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               { row("City for weather", well) }])
         card([{ row("Chrome control", self.chromeOn, value: self.chrome, tip: "Lets Alice read and click inside pages.") },
               { row("Permissions", self.allow, value: self.rights) },
-              { row("Bugs", self.fix, value: self.bugs) },
               { row("Something wrong?", chip("Report a bug", #selector(self.report))) }])
 
         let links = [TextLink("Tour", self, #selector(tour)), TextLink("Action log", self, #selector(openLog)), TextLink("Bug reports", self, #selector(reports)), TextLink("Quit Alice", self, #selector(quitApp))]
@@ -138,10 +137,6 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         missing = first?.1 ?? ""
         if let first, allow.name != "Allow \(first.0)" { let r = allow.frame.maxX; allow.name = "Allow \(first.0)"; allow.frame = NSRect(x: r - allow.fit, y: allow.frame.minY, width: allow.fit, height: Chip.height) }
         pick(rights, first == nil ? "All allowed" : nil, allow)
-        let n = Bugs.open().count
-        let word = Fixer.canFix ? "Fix \(n)" : "See \(n)"
-        if n > 0, fix.name != word { fix.name = word }
-        pick(bugs, n == 0 ? "None" : nil, fix)
     }
 
     /// Only looks. None of these make macOS ask anything.
@@ -173,7 +168,6 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     @objc private func key() { c.newKey() }
     @objc private func turnOnChrome() { c.chromeControl() }
     @objc private func openAccess() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(missing)")!) }
-    @objc private func fixThem() { if Fixer.canFix { c.fixBugs() } else { c.openBugs() } }
     @objc private func reports() { c.openBugs() }
     @objc private func report() { c.report.show() }
     @objc private func tour() { window?.close(); c.tour() }
