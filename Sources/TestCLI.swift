@@ -57,6 +57,9 @@ import AppKit
         ok(!Safety.dragAsks(what: "photo.png", onto: ["Pictures"], from: fi, to: fi) && Safety.dragAsks(what: "photo.png", onto: ["Trash"], from: fi, to: fi) && Safety.dragAsks(what: "photo.png", onto: ["Message #general"], from: fi, to: ch), "drag: files")
         ok(!Safety.dragAsks(what: "", onto: [""], from: ch, to: ch) && Safety.dragAsks(what: "Slide to pay", onto: [""], from: ch, to: ch) && Safety.dragAsks(what: "x", onto: ["y"], from: nil, to: ch), "drag: in apps")
         ok(Safety.isPersonCheck("Slide to verify") && Safety.isPersonCheck("Drag the puzzle piece") && !Safety.isPersonCheck("Volume slider"), "slide puzzles go to the user")
+        let dr = (try? Draw.strokes([["ellipse": ["x": 100, "y": 100, "rx": 50]], ["ellipse": ["x": 100, "y": 100, "rx": 30, "from": 20, "to": 160]], ["points": [[0, 0], [50, 40], [100, 0]]], ["points": [[0, 0], [100, 0], [100, 100]], "straight": true]], scale: 2) { CGPoint(x: $0 * 2, y: $1 * 2) }) ?? []
+        ok(dr.count == 4 && dr[0].allSatisfy { abs(hypot($0.x - 200, $0.y - 200) - 100) < 0.5 } && dr[1].allSatisfy { $0.y > 200 } && dr[2].contains { hypot($0.x - 100, $0.y - 80) < 1 } && dr[3].contains { $0 == CGPoint(x: 200, y: 0) }, "draw shapes")
+        ok(dr.allSatisfy { s in zip(s, s.dropFirst()).allSatisfy { hypot($0.x - $1.x, $0.y - $1.y) < 9 } } && (try? Draw.strokes([["points": []]], scale: 1) { CGPoint(x: $0, y: $1) }) == nil, "draw steps")
         for r in ["Send", "tweetButton", "Place order", "Reply", "Move to Trash", "Delete"] { ok(Safety.isRisky(r), "\(r) must need approval") }
         ok(Safety.looksLikeCard("4111 1111 1111 1111") && !Safety.looksLikeCard("call 4045551234"), "card check")
         ok(Fixer.refusal("Safety.swift", "a", "b") != nil && Fixer.refusal("Tools.swift", "try await confirm(", "") != nil && Fixer.refusal("Fast.swift", "a", "b") == nil && Fixer.refusal("../x.swift", "a", "b") != nil, "fix limits")

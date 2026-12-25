@@ -221,10 +221,20 @@ final class AX {
         if let was { CGWarpMouseCursorPosition(was) }
     }
 
+    /// Events that keep a bump of the real mouse from bending a line. The keyboard still works, so Escape can stop it.
+    private static func steady() -> CGEventSource? {
+        let s = CGEventSource(stateID: .combinedSessionState)
+        s?.setLocalEventsFilterDuringSuppressionState(.permitLocalKeyboardEvents, state: .eventSuppressionStateSuppressionInterval)
+        s?.setLocalEventsFilterDuringSuppressionState(.permitLocalKeyboardEvents, state: .eventSuppressionStateRemoteMouseDrag)
+        s?.localEventsSuppressionInterval = 0.12
+        return s
+    }
+
     /// Press, move and let go, at a pace apps can follow. If stopped partway, it goes back and lets go where it started.
     static func mouseDrag(_ a: CGPoint, _ b: CGPoint, stopped: () -> Bool = { false }) -> Bool {
         let was = CGEvent(source: nil)?.location
-        func send(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap) }
+        let src = steady(); CGAssociateMouseAndMouseCursorPosition(0); defer { CGAssociateMouseAndMouseCursorPosition(1) }
+        func send(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: src, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap) }
         send(.mouseMoved, a); usleep(60_000)
         send(.leftMouseDown, a); usleep(180_000)      // some things only lift after a short hold
         let steps = max(18, min(60, Int(hypot(b.x - a.x, b.y - a.y) / 14)))
@@ -239,6 +249,32 @@ final class AX {
         send(.leftMouseUp, end); usleep(120_000)
         if let was { CGWarpMouseCursorPosition(was) }
         return ok
+    }
+
+    /// Draws every stroke in one go. The pen lifts between strokes, and the cursor only goes back at the very end.
+    static func mouseDraw(_ strokes: [[CGPoint]], stopped: () -> Bool = { false }) -> Bool {
+        let was = CGEvent(source: nil)?.location
+        defer { if let was { CGWarpMouseCursorPosition(was) } }
+        let src = steady(); CGAssociateMouseAndMouseCursorPosition(0); defer { CGAssociateMouseAndMouseCursorPosition(1) }
+        func send(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: src, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap) }
+        for s in strokes {
+            guard let a = s.first, let b = s.last else { continue }
+            if stopped() { return false }
+            send(.mouseMoved, a); usleep(35_000)
+            send(.leftMouseDown, a); usleep(25_000)
+            for p in s.dropFirst() {
+                if stopped() { send(.leftMouseUp, p); return false }
+                send(.leftMouseDragged, p); usleep(8_000)
+            }
+            usleep(20_000); send(.leftMouseUp, b); usleep(35_000)
+        }
+        return true
+    }
+    /// True for things that do something when pressed, which a drawing must never touch.
+    static func isControl(at p: CGPoint) -> Bool {
+        var e: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &e) == .success, let e else { return false }
+        return ["AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXTextField", "AXTextArea", "AXComboBox", "AXTab", "AXMenuBarItem", "AXDockItem", "AXDisclosureTriangle"].contains(str(e, kAXRoleAttribute))
     }
 
     /// What is under a screen point: its label, and the app it belongs to.

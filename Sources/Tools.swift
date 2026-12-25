@@ -96,6 +96,9 @@ final class Tools {
                 if let no = try await confirm("Click", to: s("label") + (real.isEmpty || real == s("label") ? "" : " (\(real))"), text: "") { return no }
             }
             AX.mouseClick(p); return "Clicked."
+        case "draw":
+            guard let list = a["strokes"] as? [[String: Any]] else { throw Failure("strokes are needed.") }
+            return try await draw(Draw.strokes(list, scale: 1 / ax.shotScale) { ax.point(Int($0.rounded()), Int($1.rounded())) }, what: s("label"))
         case "drag":
             guard let x = n("x"), let y = n("y"), let x2 = n("to_x"), let y2 = n("to_y") else { throw Failure("x, y, to_x and to_y are needed.") }
             return try await drag(ax.point(x, y), ax.point(x2, y2), what: s("label"), onto: s("onto"))
@@ -362,6 +365,32 @@ final class Tools {
     }
 
     // MARK: native apps
+
+    private func draw(_ strokes: [[CGPoint]], what: String) async throws -> Any {
+        guard AX.trusted(prompt: true) else { throw AX.needAccess }
+        let length = strokes.reduce(0) { $0 + $1.count }
+        guard length <= 6000 else { throw Failure("That's too much to draw at once. Split it up.") }
+        // Everything has to stay on one app's canvas, off its buttons
+        let spots = strokes.flatMap { s in [s.first, s[s.count / 2], s.last].compactMap { $0 } }
+        let (at, button) = try await off { (spots.map { AX.under($0) }, spots.contains { AX.isControl(at: $0) }) }
+        if at.contains(where: { Safety.isPersonCheck($0.label) }) || Safety.isPersonCheck(what) { return try await handOver("Your turn") }
+        guard let app = at.first?.app, at.allSatisfy({ $0.app == app }) else { throw Failure("Part of that is off the canvas. Take a new screenshot and keep every stroke inside it.") }
+        if app.processIdentifier == NSRunningApplication.current.processIdentifier { throw Failure("Alice's own window is in the way there.") }
+        if button { throw Failure("Part of that lands on a button. Keep every stroke on the canvas.") }
+        if app.bundleIdentifier == Mac.chromeID, await pages.ready(), let r = try? await pages.call("page.view", [:]), let h = r["human"] as? String { return try await person(h, tab: r["tab"]) }
+        // A signature is a promise, so that one is always asked about
+        if Safety.isRisky(what) || what.range(of: "signature|initials|autograph", options: [.regularExpression, .caseInsensitive]) != nil {
+            if let no = try await confirm("Draw", to: "\(what) in \(app.localizedName ?? "this app")", text: "") { return no }
+            try await Task.sleep(nanoseconds: 300_000_000)
+        }
+        try Task.checkCancellation()
+        let flag = Flag()
+        ui.moving(Double(length) * 0.012 + Double(strokes.count) * 0.15 + 2); defer { ui.moving(0.6) }
+        let ok = try await withTaskCancellationHandler { try await off { AX.mouseDraw(strokes) { flag.on } } } onCancel: { flag.on = true }
+        try Task.checkCancellation()
+        guard ok else { throw Failure("The drawing was stopped.") }
+        return "Drawn."
+    }
 
     /// Holds the mouse on one spot and lets go on another.
     private func drag(_ a: CGPoint, _ b: CGPoint, what: String, onto: String) async throws -> Any {

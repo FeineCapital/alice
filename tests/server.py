@@ -15,6 +15,9 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
         shop = "<title>Shop</title><h1>Shop</h1><p>%s</p><a href=/check>Earbuds</a> <button onclick=\"document.body.append('Added to your list')\">Pick</button>"
         check = "<title>One moment</title><p>Check the box to continue</p><label><input type=checkbox id=box onchange=\"setTimeout(()=>location='/results',300)\"> I am a human</label>"
+        canvas = """<title>Sketch</title><body style="margin:0;background:#fff"><button onclick="c.dataset.pressed=1">Clear</button><br><canvas id=c width=480 height=300 style="border:1px solid #ccc"></canvas><script>
+window.P=[];let g=c.getContext('2d'),d=0,n=0;g.lineWidth=2;c.onpointerdown=e=>{d=1;n++;g.beginPath();g.moveTo(e.offsetX,e.offsetY)};c.onpointermove=e=>{if(d){for(const q of e.getCoalescedEvents()){g.lineTo(q.offsetX,q.offsetY);P.push([q.offsetX,q.offsetY])}g.stroke()}};onpointerup=()=>{d=0;c.dataset.p=JSON.stringify(P)}</script>"""
+        if s.path == "/canvas": return s.out(200, "text/html", canvas.encode())
         s.out(200, "text/html", (check if s.path == "/check" else shop % "Results: earbuds one, earbuds two" if s.path == "/results" else shop % "Welcome" if s.path == "/shop" else PAGE).encode())
     def do_POST(s):
         r = json.loads(s.rfile.read(int(s.headers["Content-Length"]))); m = r["messages"]
