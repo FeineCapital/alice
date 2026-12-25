@@ -47,7 +47,7 @@ final class Tools {
         case "page_act": return try await ext("page.act", only(a, ["action", "ref", "text", "enter"]))
         case "open_app":
             guard let u = Mac.findApp(s("name")) else { throw Failure("No app named \(s("name")).") }
-            try await Mac.open(u); return "Opened."
+            try await Mac.open(u); if Bundle(url: u)?.bundleIdentifier == Mac.chromeID { try await readyChrome() }; return "Opened."
         case "quit_app":
             if s("name").lowercased() == "alice" { ui.turnOff(keepTask: true); return "The microphone is off." }
             try Mac.quit(s("name")); return "Quit."
@@ -166,7 +166,48 @@ final class Tools {
         return "The user did it. Carry on. The page now:\n" + (v["text"] as? String ?? "")
     }
 
+    // MARK: Chrome profiles
+
+    private var lastProfile: String? { get { UserDefaults.standard.string(forKey: "chromeProfile") } set { UserDefaults.standard.set(newValue, forKey: "chromeProfile") } }
+
+    /// Makes sure Chrome shows a real window. After a fresh start it may be asking which profile to use: pick the last one, or ask once.
+    private func readyChrome() async throws {
+        #if !TESTCLI
+        guard AX.trusted(prompt: false) else { return }
+        if NSRunningApplication.runningApplications(withBundleIdentifier: Mac.chromeID).isEmpty {
+            guard let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Mac.chromeID) else { throw Failure("Chrome isn't installed.") }
+            try await Mac.open(u)
+            for _ in 0..<30 { if try await off({ AX.chromeHasWindow() || !AX.profiles().isEmpty }) { break }; try await Task.sleep(nanoseconds: 150_000_000) }
+            try await Task.sleep(nanoseconds: 500_000_000)      // a window from last time may still be coming
+        }
+        let all = try await off { AX.profiles() }
+        if try await off({ AX.chromeHasWindow() }) { if let a = all.first(where: \.active) { lastProfile = a.name }; return }
+        guard all.count > 1 else { return }
+        if let l = lastProfile, let i = all.firstIndex(where: { $0.name == l }) { try await use(all[i]); return }
+        guard let said = await ui.ask("Which Chrome profile?") else { throw Failure("No Chrome profile picked.") }
+        guard let i = AX.pick(said, all.map(\.name)) else { throw Failure("No profile called \(said).") }
+        try await use(all[i])
+        #endif
+    }
+    private func use(_ p: AX.Profile) async throws {
+        try await off { AX.press(p) }
+        for _ in 0..<40 { try await Task.sleep(nanoseconds: 150_000_000); if try await off({ AX.profiles().contains { $0.active && $0.name == p.name } && AX.chromeHasWindow() }) { break } }
+        lastProfile = p.name; Mac.chromeFront()
+    }
+    private func profile(_ said: String) async throws -> Any {
+        guard AX.trusted(prompt: true) else { throw AX.needAccess }
+        if NSRunningApplication.runningApplications(withBundleIdentifier: Mac.chromeID).isEmpty, let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Mac.chromeID) {
+            try await Mac.open(u)
+            for _ in 0..<30 { if try await off({ !AX.profiles().isEmpty }) { break }; try await Task.sleep(nanoseconds: 150_000_000) }
+        }
+        let all = try await off { AX.profiles() }
+        guard let i = AX.pick(said, all.map(\.name)) else { throw Failure(all.isEmpty ? "I couldn't read Chrome's profiles." : "No profile called \(said). There's \(all.map(\.name).joined(separator: ", ")).") }
+        try await use(all[i]); ui.pill.say(all[i].name); return "Now using the \(all[i].name) profile."
+    }
+
     private func chrome(_ action: String, _ target: String, _ reads: Bool) async throws -> Any {
+        if action == "profile" { return try await profile(target) }
+        try await readyChrome()
         if action == "open" {
             guard let u = Mac.webURL(target), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { throw Failure("That isn't a web address.") }
             let home = Mac.sites[target.lowercased()] != nil, stay = Mac.staysInTab(u)
@@ -187,6 +228,7 @@ final class Tools {
     }
 
     private func site(_ site: String, _ action: String, _ a: [String: Any]) async throws -> Any {
+        try await readyChrome()
         if NSRunningApplication.runningApplications(withBundleIdentifier: Pages.app).isEmpty {
             try await Mac.chromeOpen(URL(string: Mac.sites[site] ?? "https://www.google.com")!)
             try await Task.sleep(nanoseconds: 1_200_000_000)

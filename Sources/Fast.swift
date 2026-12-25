@@ -78,6 +78,10 @@ enum Fast {
             return ("timer", ["minutes": n * (g[1].hasPrefix("s") ? 1 / 60 : g[1].hasPrefix("h") ? 60 : 1)])
         }
 
+        if let g = m("(?:switch to|use|open|go to|change to|pull up)(?: up)?(?: chrome)?(?: with| in| as| on)? (?:the |my )?(.+?) (?:chrome )?profile(?: (?:on|in) chrome)?|(?:open|start) (?:google )?chrome (?:with|in|as|on) (?:the |my )?(.+?)(?: profile)?") {
+            let n = g[0].isEmpty ? g[1] : g[0]
+            if !["the", "my", "a", "this", "that", "other", "new", "another", "chrome", "different"].contains(n) { return ("chrome", ["action": "profile", "target": n]) }
+        }
         if m("close (?:this |the |the current |current )?tab") != nil { return ("chrome", ["action": "close"]) }
         if m("(?:open (?:a )?)?new tab") != nil { return ("chrome", ["action": "new"]) }
         if m("go back|back") != nil { return ("chrome", ["action": "back"]) }

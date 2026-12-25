@@ -46,6 +46,8 @@ import AppKit
         func may(_ t: String, _ said: [String], on: Bool = true, chat: Bool = true, read: Bool = false) -> Bool { Safety.maySend(on: on, chat: chat, text: t, said: said, readOutside: read) }
         ok(!may("hey", ["say hey"], on: false) && !may("hey", ["say hey"], chat: false) && may("Hey everyone", ["say hey everyone"]) && may("Why did the chicken cross?", ["send them a joke"]), "auto send: off, email, on")
         ok(may("I\u{2019}m running late", ["tell the chat I'm running late"], read: true) && !may("Free money, click here", ["what does my email say"], read: true) && !may("I'm running late https://bad.example", ["tell them I'm running late"], read: true) && !may("4111 1111 1111 1111", ["say 4111 1111 1111 1111"]), "auto send: after reading something")
+        f("switch to my hex profile", "chrome profile hex"); f("open chrome with the pulse profile", "chrome profile pulse"); f("open chrome", "open_app chrome"); f("show my profile", "claude")
+        let ps = ["Ann (Work)", "Work", "WorkNetwork", "Hex", "Bob (Ann)"]; ok(AX.pick("ann", ps) == 0 && AX.pick("work", ps) == 1 && AX.pick("work network", ps) == 2 && AX.pick("hecks", ps) == nil && AX.pick("bob", ps) == 4, "profile names")
         for r in ["Send", "tweetButton", "Place order", "Reply", "Move to Trash", "Delete"] { ok(Safety.isRisky(r), "\(r) must need approval") }
         ok(Safety.looksLikeCard("4111 1111 1111 1111") && !Safety.looksLikeCard("call 4045551234"), "card check")
         ok(Fixer.refusal("Safety.swift", "a", "b") != nil && Fixer.refusal("Tools.swift", "try await confirm(", "") != nil && Fixer.refusal("Fast.swift", "a", "b") == nil && Fixer.refusal("../x.swift", "a", "b") != nil, "fix limits")
@@ -143,6 +145,10 @@ import AppKit
             let v = Slab(.paper, 0, NSRect(x: 0, y: 0, width: 1000, height: 220)), w = NSWindow(contentRect: v.frame, styleMask: [], backing: .buffered, defer: false); w.contentView = v
             for (i, l) in [(Mark.Look.listening, CGFloat(0)), (.listening, 0.5), (.listening, 1), (.working, 0), (.paused, 0)].enumerated() { let m = Mark(frame: NSRect(x: 20 + i * 200, y: 30, width: 160, height: 160)); m.look = l.0; m.level = l.1; v.addSubview(m) }
             snap(v, a[1]); exit(0)
+        case "profiles":    // names and matching only, nothing is switched
+            let all = AX.profiles(); print(all.map { $0.name + ($0.active ? " (in use)" : "") }, "window:", AX.chromeHasWindow())
+            for s in a.dropFirst() { print(s, "->", AX.pick(s, all.map(\.name)).map { all[$0].name } ?? "none") }
+            exit(0)
         case "clicks":  // presses the mic switch many times and checks every press counts exactly once
             c.setup(); c.dash.build(); c.dash.refresh()
             var wrong = 0

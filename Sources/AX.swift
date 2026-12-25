@@ -45,11 +45,51 @@ final class AX {
     }
     private static func label(_ e: AXUIElement) -> String {
         for a in [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute, kAXHelpAttribute, kAXIdentifierAttribute] { let s = str(e, a); if !s.isEmpty { return String(s.prefix(100)) } }
-        // Buttons often hold their text in a child
-        for c in (get(e, kAXChildrenAttribute) as? [AXUIElement] ?? []).prefix(4) {
-            for a in [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute] { let s = str(c, a); if !s.isEmpty { return String(s.prefix(100)) } }
+        // Buttons and cards often hold their words a few levels down
+        var words: [String] = []
+        func dig(_ e: AXUIElement, _ depth: Int) {
+            guard depth < 5, words.count < 4 else { return }
+            for c in (get(e, kAXChildrenAttribute) as? [AXUIElement] ?? []).prefix(6) {
+                if let s = [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute].lazy.map({ str(c, $0) }).first(where: { !$0.isEmpty }) { if !words.contains(s) { words.append(s) } } else { dig(c, depth + 1) }
+            }
         }
-        return ""
+        dig(e, 0)
+        return String(words.joined(separator: " ").prefix(100))
+    }
+
+    // MARK: Chrome profiles, from Chrome's own Profiles menu
+
+    struct Profile { let name: String; let active: Bool; let item: AXUIElement }
+    private static func chrome() -> AXUIElement? {
+        guard let a = NSRunningApplication.runningApplications(withBundleIdentifier: Mac.chromeID).first else { return nil }
+        let r = AXUIElementCreateApplication(a.processIdentifier); AXUIElementSetMessagingTimeout(r, 1); return r
+    }
+    static func profiles() -> [Profile] {
+        guard let r = chrome(), let bar = get(r, kAXMenuBarAttribute) else { return [] }
+        for m in get(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            let items = (get(m, kAXChildrenAttribute) as? [AXUIElement] ?? []).flatMap { get($0, kAXChildrenAttribute) as? [AXUIElement] ?? [] }.filter { str($0, kAXIdentifierAttribute) == "switchToProfileFromMenu:" }
+            if !items.isEmpty { return items.map { Profile(name: str($0, kAXTitleAttribute), active: !str($0, "AXMenuItemMarkChar").isEmpty, item: $0) } }
+        }
+        return []
+    }
+    /// True once Chrome shows a real window, not just "Who's using Chrome?".
+    static func chromeHasWindow() -> Bool {
+        guard let r = chrome() else { return false }
+        return (get(r, kAXWindowsAttribute) as? [AXUIElement] ?? []).contains { let t = str($0, kAXTitleAttribute); return !t.isEmpty && !t.hasPrefix("Who") && t != "Google Chrome" }
+    }
+    static func press(_ p: Profile) { AXUIElementPerformAction(p.item, kAXPressAction as CFString) }
+    /// "chase", "feine network" and "the hex one" all find their profile. Names look like "Chase (Feine)".
+    static func pick(_ said: String, _ names: [String]) -> Int? {
+        let want = said.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        func score(_ n: String) -> Double {
+            let parts = n.lowercased().split(whereSeparator: { "()".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if n.lowercased() == want || parts.joined(separator: " ") == want { return 3 }
+            if parts.count == 1, parts[0] == want { return 2.9 }
+            if parts.first == want { return 2.5 }
+            if parts.contains(want) { return 2 }
+            return max(Names.alike(want, parts.joined(separator: " ")), parts.map { Names.alike(want, $0) }.max() ?? 0)
+        }
+        return names.indices.map { ($0, score(names[$0])) }.max { $0.1 < $1.1 }.flatMap { $0.1 >= 0.6 ? $0.0 : nil }
     }
 
     func read(_ name: String?) throws -> String {
@@ -63,6 +103,7 @@ final class AX {
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 1)
         AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)   // Electron apps such as Discord
+        if app.bundleIdentifier == Mac.chromeID { AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
         var win = Self.get(root, kAXFocusedWindowAttribute) ?? Self.get(root, kAXMainWindowAttribute)
         if win == nil { win = (Self.get(root, kAXWindowsAttribute) as? [AXUIElement])?.first }
         guard let w = win else { throw Failure("\(app.localizedName ?? "The app") has no open window.") }
