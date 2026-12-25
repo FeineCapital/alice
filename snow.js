@@ -24,7 +24,7 @@ function start(on) {
   document.body.append(layer, sky, button)
 
   // ---------- what snow can lie on: how deep it gets, and how far the rounded corners cut in
-  const EDGES = [['section.band', 17, 0], ['footer', 0, 0], ['.mac', 13, 20], ['.get', 7, 9], ['.tabs button:not(#pause)', 6, 15], ['.card', 9, 14], ['.shot', 11, 20], ['.steps li', 0, 0], ['.says li', 4, 0], ['.list li', 3.5, 0], ['details', 3.5, 0], ['.laptop', 9, 0]]
+  const EDGES = [['section.band', 42, 0], ['.mac', 33, 13], ['.get', 15, 6], ['.tabs button:not(#pause)', 9, 13], ['.card', 20, 9], ['.shot', 26, 14], ['.says li', 6.5, 0], ['.list li', 6, 0], ['details', 6, 0], ['.laptop', 16, 0]]
   let W = 0, H = 0, dpr = 1, drifts = [], bands = [], shades = []
   const same = (a, b) => getComputedStyle(a).backgroundColor === getComputedStyle(b).backgroundColor
   function find() {
@@ -35,7 +35,7 @@ function start(on) {
       if (sel === 'section.band' && (el.id === 'settings' || prev && prev.matches('.band') && same(el, prev))) continue
       drifts.push({ el, deep, cut, x: 0, y: 0, w: 0, h: [], cv: null, c: null, dirty: true })
     }
-    drifts.push({ el: null, deep: 26, cut: 0, x: 0, y: 0, w: 0, h: [], cv: null, c: null, dirty: true })     // the very bottom of the page
+    drifts.push({ el: null, deep: 58, cut: 0, x: 0, y: 0, w: 0, h: [], cv: null, c: null, dirty: true })     // the very bottom of the page
   }
   function measure() {
     W = document.documentElement.clientWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, W < 700 ? 1.75 : 2)
@@ -50,47 +50,74 @@ function start(on) {
         if (d.el.matches('.laptop')) { x = r.left + r.width * .085; w = r.width * .83; y += r.height * .052 }
         if (!r.width) w = 0
       }
+      d.x = x; d.y = y; d.w = w      // first, since how deep it may lie depends on the width
       const n = Math.max(0, Math.ceil(w / COL) + 1)
       if (n !== d.h.length) {      // keep what has fallen when the page changes size
         const old = d.h; d.h = Array.from({ length: n }, (_, i) => old.length > 1 ? old[Math.round(i / Math.max(1, n - 1) * (old.length - 1))] : 0)
         if (!old.length) dust(d)
       }
-      d.x = x; d.y = y; d.w = w
-      const pad = Math.ceil(d.deep * 1.9 + 8), cw = Math.max(1, Math.round(w)), key = cw + 'x' + pad + 'x' + dpr
+      const over = d.over = Math.min(6, 1.5 + d.deep * .14), low = d.low = Math.ceil(over + 9), pad = Math.ceil(d.deep * 1.9 + 16 + low), cw = Math.max(1, Math.round(w)), key = cw + 'x' + pad + 'x' + dpr
       if (!d.cv) { d.cv = document.createElement('canvas'); d.c = d.cv.getContext('2d'); layer.append(d.cv) }
       if (d.key !== key) { d.key = key; d.pad = pad; d.cv.width = Math.round(cw * dpr); d.cv.height = Math.round(pad * dpr); d.cv.style.width = cw + 'px'; d.cv.style.height = pad + 'px' }
-      d.cv.style.left = x + 'px'; d.cv.style.top = y - pad + 1 + 'px'; d.dirty = true
+      d.cv.style.left = x + 'px'; d.cv.style.top = y - pad + low + 'px'; d.dirty = true; puffs(d)
     }
   }
   /** The first light dusting, uneven like the real thing. */
-  function dust(d) { const s = rnd(0, 99); for (let i = 0; i < d.h.length; i++) d.h[i] = room(d, i) * (.2 + .09 * Math.sin(i * .11 + s) + .05 * Math.sin(i * .37 + s * 2) + rnd(0, .03)) }
+  function dust(d) { const s = rnd(0, 99); for (let i = 0; i < d.h.length; i++) d.h[i] = room(d, i) * (.3 + .1 * Math.sin(i * .07 + s) + .06 * Math.sin(i * .21 + s * 2)) }
   /** Deepest it may get here: rolling, like wind left it, and rounding off softly toward the ends. */
   function room(d, i) {
     if (d.w < 2) return 0
     const x = i * COL, s = d.seed ??= rnd(0, 99), reach = d.el && !d.el.matches('section') ? Math.min(d.w * .32, d.deep * 3.4) : 60, t = clamp(Math.min(x, d.w - x) / reach, 0, 1)
     const waves = .74 + .15 * Math.sin(x * .011 + s) + .09 * Math.sin(x * .031 + s * 2.3) + .05 * Math.sin(x * .083 + s * 3.1)
-    return Math.max(.6, d.deep * waves * (d.el && !d.el.matches('section') ? Math.sin(t * Math.PI / 2) : .55 + .45 * Math.sin(t * Math.PI / 2)))
+    return Math.max(1, d.deep * waves * (d.el && !d.el.matches('section') ? Math.sin(t * Math.PI / 2) : .55 + .45 * Math.sin(t * Math.PI / 2)))
   }
+  let since = performance.now()
   function drop(d, x, mass, wide = 2) {
+    if (wide === 3) mass *= 1 + 2.4 * Math.exp((since - performance.now()) / 35000)
     const c = Math.round((x - d.x) / COL); let sum = 0
     for (let k = -wide * 2; k <= wide * 2; k++) sum += Math.exp(-k * k / (wide * wide))
-    for (let k = -wide * 2; k <= wide * 2; k++) { const i = c + k; if (i >= 0 && i < d.h.length) { const m = room(d, i) * (wide > 3 ? 1.8 : 1), left = clamp(1 - d.h[i] / Math.max(.1, m), 0, 1); d.h[i] = Math.min(m, d.h[i] + mass / COL * Math.exp(-k * k / (wide * wide)) / sum * (wide > 3 ? 1 : left)) } }
+    for (let k = -wide * 2; k <= wide * 2; k++) { const i = c + k; if (i >= 0 && i < d.h.length) { const m = room(d, i) * (wide > 3 ? 1.7 : 1), left = clamp(1 - d.h[i] / Math.max(.1, m), 0, 1); d.h[i] = Math.min(m, d.h[i] + mass / COL * Math.exp(-k * k / (wide * wide)) / sum * (wide > 3 ? 1 : left)) } }
     // Steep sides slide down
     for (let r = 0; r < 2; r++) for (let i = Math.max(1, c - wide * 3); i < Math.min(d.h.length, c + wide * 3); i++) { const s = d.h[i] - d.h[i - 1]; if (Math.abs(s) > 2.2) { const m = (Math.abs(s) - 2.2) * .5 * Math.sign(s); d.h[i] -= m; d.h[i - 1] += m } }
     d.dirty = true
   }
   const lightAt = (y, x = -1) => !shades.some(s => x > s.l && x < s.r && y > s.a && y < s.b) && (bands.find(b => y >= b.a && y < b.b)?.light ?? !dark.matches)
+  /** The soft lumps a drift is made of. They stay where they are, and only grow as snow comes down. */
+  function puffs(d) {
+    if (d.puffs && d.puffW === d.w) return
+    d.puffW = d.w; d.puffs = []; const step = 4 + d.deep * .22
+    for (let x = rnd(0, step); x < d.w; x += rnd(step * .35, step * 1.5)) d.puffs.push({ x, k: .5 + Math.random() ** 1.7 * 1.15, lift: rnd(-.12, .75), sag: rnd(.25, 1), dust: Math.random() < .5 ? { dx: rnd(-7, 7), up: rnd(.5, 3.4), r: rnd(.5, 1.15) } : null })
+  }
+  // One soft shadow, drawn once and reused for every lump
+  const shade = document.createElement('canvas'); shade.width = shade.height = 64
+  { const c = shade.getContext('2d'), f = c.createRadialGradient(36, 44, 0, 34, 42, 22); f.addColorStop(0, 'rgba(150,173,200,.34)'); f.addColorStop(.5, 'rgba(158,180,206,.17)'); f.addColorStop(1, 'rgba(158,180,206,0)'); c.fillStyle = f; c.fillRect(0, 0, 64, 64) }
   function paint(d) {
-    const c = d.c, n = d.h.length, base = d.pad - 1; d.dirty = false
+    const c = d.c, n = d.h.length, base = d.pad - d.low; d.dirty = false; d.seen = performance.now()
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, d.w + 2, d.pad + 2)
     if (n < 3 || !d.h.some(v => v > .25)) return
-    c.beginPath(); c.moveTo(0, base)
-    let px = 0, py = base - d.h[0]; c.lineTo(px, py)
-    for (let i = 1; i < n; i++) { const x = Math.min(d.w, i * COL), y = base - d.h[i]; c.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2); px = x; py = y }
-    c.lineTo(px, py); c.lineTo(px, base); c.closePath()
-    const light = lightAt(d.y - 6), f = c.createLinearGradient(0, base - d.deep * 1.1, 0, base)
-    f.addColorStop(0, '#fff'); f.addColorStop(1, light ? '#dfe7ef' : '#d3dde8'); c.fillStyle = f; c.fill()
-    if (light) { c.strokeStyle = 'rgba(118,138,163,.34)'; c.lineWidth = 1; c.stroke() }
+    // Rounded off, so no single flake shows as a spike
+    const h = i => { let a = 0, w = 0; for (let k = -4; k <= 4; k++) { const v = d.h[clamp(i + k, 0, n - 1)], q = 5 - Math.abs(k); a += v * q; w += q } return a / w }
+    const soft = d.h.map((_, i) => h(i)), at = x => soft[clamp(Math.round(x / COL), 0, n - 1)], light = lightAt(d.y - 6)
+    const p = new Path2D(); p.moveTo(0, base); p.lineTo(0, base - soft[0])
+    let px = 0, py = base - soft[0]
+    for (let i = 1; i < n; i++) { const x = Math.min(d.w, i * COL), y = base - soft[i]; p.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2); px = x; py = y }
+    p.lineTo(px, py); p.lineTo(px, base)
+    // It hangs over the edge a little, more where it lies deeper
+    let qx = px, qy = base
+    for (let k = d.puffs.length - 1; k >= 0; k--) { const f = d.puffs[k], y = base + Math.min(d.over, at(f.x) * .3) * f.sag; p.quadraticCurveTo(qx, qy, (qx + f.x) / 2, (qy + y) / 2); qx = f.x; qy = y }
+    p.quadraticCurveTo(qx, qy, 0, base); p.closePath()
+    const lumps = []
+    for (const f of d.puffs) { const v = at(f.x); if (v < 1.1) continue; const r = Math.min(v * .6, 4 + d.deep * .3) * f.k, y = Math.min(base - v + r * (.45 + f.lift), base + d.over * .4 - r); lumps.push([f.x, y, r, v]); p.moveTo(f.x + r, y); p.arc(f.x, y, r, 0, 7) }
+    const fill = c.createLinearGradient(0, base - d.deep, 0, base + d.over); fill.addColorStop(0, '#fff'); fill.addColorStop(.55, '#fbfcfe'); fill.addColorStop(1, light ? '#dce6f0' : '#d5e0eb')
+    // A blurred rim instead of a line around it
+    c.save(); c.shadowColor = light ? 'rgba(104,128,158,.42)' : 'rgba(0,0,0,.28)'; c.shadowBlur = (light ? 5 : 6) * dpr; c.shadowOffsetY = 1 * dpr; c.fillStyle = fill; c.fill(p); c.restore()
+    c.save(); c.clip(p)
+    for (const [x, y, r, v] of lumps) { const q = r * 3.4; c.globalAlpha = clamp(v / 16, .1, .75); c.drawImage(shade, x - q * .5, y - q * .4, q, q * .8) }
+    c.globalAlpha = 1; c.restore()
+    // Loose flakes resting on top
+    c.fillStyle = light ? '#f4f8fc' : '#fff'; c.beginPath()
+    for (const f of d.puffs) if (f.dust && at(f.x) > 3) { const x = f.x + f.dust.dx, y = base - at(x) - f.dust.up; c.moveTo(x + f.dust.r, y); c.arc(x, y, f.dust.r, 0, 7) }
+    if (light) { c.shadowColor = 'rgba(104,128,158,.6)'; c.shadowBlur = 2 * dpr } c.fill(); c.shadowColor = 'transparent'; c.shadowBlur = 0
   }
 
   // ---------- falling
@@ -109,12 +136,12 @@ function start(on) {
         if (f.x < d.x || f.x > d.x + d.w) continue
         const top = d.y - (d.h[Math.round((f.x - d.x) / COL)] || 0)
         // Not every flake stops at the first edge, or none would reach the next one
-        if (was < top && f.y + sy >= top && Math.random() < (d.w > W * .8 ? .42 : .7)) { drop(d, f.x, 13 + f.r * 11); Object.assign(f, flake(true)); break }
+        if (was < top && f.y + sy >= top && Math.random() < (d.w > W * .8 ? .42 : .7)) { drop(d, f.x, 24 + f.r * 20, 3); Object.assign(f, flake(true)); break }
       }
       if (f.y > H + 8 || f.x < -60 || f.x > W + 60) Object.assign(f, flake(true))
     }
     // Everything further down the page gets its share too
-    for (const d of drifts) if (!near.includes(d) && d.w > 2 && Math.random() < dt * d.w / 70) drop(d, d.x + rnd(0, d.w), 26)
+    for (const d of drifts) if (!near.includes(d) && d.w > 2 && Math.random() < dt * d.w / 70) drop(d, d.x + rnd(0, d.w), 46, 3)
   }
 
   // ---------- snowballs, kept in page coordinates
@@ -130,7 +157,7 @@ function start(on) {
       if (d.w < 2 || x < d.x - reach || x > d.x + d.w + reach || y < d.y - d.deep * 1.9 - reach - 6 || y > d.y + reach + 8) continue
       const c = Math.round((x - d.x) / COL), k = Math.ceil(reach / COL); let got = 0
       for (let i = Math.max(0, c - k); i <= Math.min(d.h.length - 1, c + k); i++) { const t = d.h[i] * .55 * (1 - Math.abs(i - c) / (k + 1)); d.h[i] -= t; got += t * COL }
-      if (got > .1) { held.m = Math.min(5600, held.m + got * 1.1); d.dirty = true }
+      if (got > .1) { held.m = Math.min(5600, held.m + got * .62); d.dirty = true }
     }
     held.r = Math.max(5, size(held.m))
   }
@@ -230,7 +257,7 @@ function start(on) {
     if (!running) return
     const dt = Math.min(.05, (ms - last) / 1000 || .016); last = ms
     fall(dt, ms / 1000); roll(dt); draw(); mouse.vx *= .9; mouse.vy *= .9
-    if (++frame % 4 === 0) { const sy = scrollY; for (const d of drifts) if (d.dirty && d.y > sy - 60 && d.y - d.pad < sy + H + 200) paint(d) }
+    if (++frame % 2 === 0) { const sy = scrollY, wait = held || bits.length ? 30 : 170; for (const d of drifts) if (d.dirty && ms - (d.seen || 0) > wait && d.y > sy - 60 && d.y - d.pad < sy + H + 200) paint(d) }
     requestAnimationFrame(tick)
   }
   const wake = () => { const go = want && !document.hidden; if (go && !running) { running = true; last = performance.now(); requestAnimationFrame(tick) } else if (!go) running = false }
