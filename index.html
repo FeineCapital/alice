@@ -111,7 +111,7 @@ footer .in{border-top:1px solid #dedcd124;padding-top:28px;display:flex;flex-wra
   <h1>Get things done, hands-free.</h1>
   <p class="soft">Alice runs your Mac by voice. Say what you need, and she opens it, writes it, finds it or sets it for you.</p>
   <a class="get" href="https://github.com/FeineCapital/alice/releases/latest/download/Alice.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</a>
-  <p class="fine soft" id="fine">Free beta. Powered by Claude. For Macs with an M1 or newer.</p>
+  <p class="fine soft" id="fine">Free beta. Powered by Claude.</p>
 
   <div class="mac" id="mac">
     <div class="screen on-mail" id="screen" role="img" aria-label="A Mac screen. Someone says “Open Gmail and set a timer for twenty minutes”. Gmail opens and the timer is set.">
@@ -223,7 +223,7 @@ let paused=false;
 tabs.forEach((b,i)=>b.onclick=()=>{auto=false;paused=false;pause.textContent='Pause';hold(false);play(i)});
 pause.onclick=()=>{paused=!paused;pause.textContent=paused?'Resume':'Pause';if(!paused&&!queue.length){auto=true;play((now+1)%scenes.length)}hold(paused)};
 if(still)pause.hidden=true;else{play(0);new IntersectionObserver(e=>{if(!paused)hold(!e[0].isIntersecting)}).observe(mac)}
-if(!/Mac/.test(navigator.platform||'')||navigator.maxTouchPoints>1)$('fine').textContent='Alice runs on a Mac with an M1 or newer. Open this page there to download her.';
+if(!/Mac/.test(navigator.platform||'')||navigator.maxTouchPoints>1)$('fine').textContent='Alice runs on a Mac. Open this page there to download her.';
 }</script>
 </body>
 </html>
