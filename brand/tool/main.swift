@@ -73,6 +73,7 @@ banner("github-social", 1280, 640, .night, (96, 1184, 115, 525))
 banner("x-header", 1500, 500, .night, (330, 1400, 80, 400))
 banner("linkedin-header", 1584, 396, .night, (470, 1500, 48, 348))
 banner("discord", 960, 540, .night, (64, 896, 118, 422))
+do { let a = Art(960, 540); a.ground(.night); a.hero(.night, x0: 64, x1: 896, y0: 118, y1: 422); save(a, "banners/alice-4k", scale: 4) }     // 3840 by 2160
 banner("youtube", 2560, 1440, .night, (530, 2030, 512, 928))
 banner("product-hunt", 1270, 760, .day, (90, 1180, 180, 580))
 
