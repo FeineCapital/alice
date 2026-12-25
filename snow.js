@@ -63,7 +63,7 @@ function start(on) {
     }
   }
   /** The first light dusting, uneven like the real thing. */
-  function dust(d) { const s = rnd(0, 99); for (let i = 0; i < d.h.length; i++) d.h[i] = room(d, i) * (.1 + .07 * Math.sin(i * .11 + s) + .05 * Math.sin(i * .37 + s * 2) + rnd(0, .03)) }
+  function dust(d) { const s = rnd(0, 99); for (let i = 0; i < d.h.length; i++) d.h[i] = room(d, i) * (.2 + .09 * Math.sin(i * .11 + s) + .05 * Math.sin(i * .37 + s * 2) + rnd(0, .03)) }
   /** Deepest it may get here: rolling, like wind left it, and rounding off softly toward the ends. */
   function room(d, i) {
     if (d.w < 2) return 0
@@ -123,7 +123,7 @@ function start(on) {
   const ball = (x, y) => ({ x, y, vx: 0, vy: 0, m: 0, r: 0, a: rnd(0, 6), still: false, on: null, lumps: Array.from({ length: 9 }, () => rnd(.93, 1.05)) })
   const under = (x, y) => balls.findLast(b => Math.hypot(b.x - x, b.y - y) < b.r + 9)
   /** The drift at this point, if there is enough snow here to pick up. */
-  const pile = (x, y, reach = 13) => drifts.find(d => { if (d.w < 2 || x < d.x || x > d.x + d.w) return false; const h = d.h[Math.round((x - d.x) / COL)] || 0; return h > .8 && y > d.y - h - reach && y < d.y + 2 })
+  const pile = (x, y, reach = 13) => drifts.find(d => { if (d.w < 2 || x < d.x || x > d.x + d.w) return false; const h = d.h[Math.round((x - d.x) / COL)] || 0; return h > .3 && y > d.y - h - reach && y < d.y + 2 })
   function scoop(x, y) {
     const reach = 9 + held.r * .75
     for (const d of drifts) {
