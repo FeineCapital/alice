@@ -19,6 +19,9 @@ final class Pages {
     static let xHosts = ["x.com", "twitter.com"]
     #endif
     private(set) var on = false
+    /// The highest number a control has had, so that no two pages share one.
+    private var top = 0
+    private func counted(_ r: [String: Any]) { if let n = (r["top"] as? NSNumber)?.intValue { top = n > 2000 ? 0 : max(top, n) } }
     /// Tests are locked to one window of their own.
     private var front: String {
         #if TESTCLI
@@ -98,7 +101,8 @@ final class Pages {
     }
     /// What the page in front says right now, without waiting for anything. Its numbers work with page_act.
     func glance() async -> String? {
-        guard on, let t = try? await active(), let r = try? await page(t, "read", [false], secs: 2) as? [String: Any] else { return nil }
+        guard on, let t = try? await active(), let r = try? await page(t, "read", [false, top], secs: 2) as? [String: Any] else { return nil }
+        counted(r)
         return r["text"] as? String
     }
     private func active() async throws -> Tab { guard let t = try await tabs().first else { throw Failure("Chrome has no open window.") }; return t }
@@ -175,10 +179,10 @@ final class Pages {
     private func dict(_ v: Any?) -> [String: Any] { v as? [String: Any] ?? [:] }
 
     /// The page once it has settled. A page that is still changing under us is simply looked at again.
-    private func view(_ t: Tab, _ full: Bool) async throws -> [String: Any] {
+    private func view(_ t: Tab, _ full: Bool, fresh: Bool = false) async throws -> [String: Any] {
         for _ in 0..<5 {
             try Task.checkCancellation()
-            if let r = try? await page(t, "view", [full], secs: 9) as? [String: Any], r["view"] != nil || r["human"] != nil { var r = r; r["tab"] = t.id; return r }
+            if let r = try? await page(t, "view", [full, top, fresh], secs: 9) as? [String: Any], r["view"] != nil || r["human"] != nil { counted(r); var r = r; r["tab"] = t.id; return r }
             try await Task.sleep(nanoseconds: 300_000_000)
         }
         throw Failure("The page didn't finish loading.")
@@ -197,7 +201,17 @@ final class Pages {
           delay 0.05
         end repeat
         """, [t.id], timeout: 8)
-        return try await view(t, false)
+        return try await view(t, false, fresh: true)
+    }
+    /// The pointer goes over the page while Claude thinks, so it can be seen that she is on it.
+    private var strolling = false
+    func stroll() {
+        guard on, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.app else { return }
+        strolling = true; Task { if let t = try? await active(), strolling { _ = try? await page(t, "stroll", secs: 2) } }
+    }
+    func rest() {
+        guard strolling else { return }
+        strolling = false; Task { if let t = try? await active() { _ = try? await page(t, "rest", secs: 2) } }
     }
 
     // MARK: site actions
@@ -244,6 +258,22 @@ final class Pages {
         case "page.sign": let t = try await active(); return ["text": t.url]
         case "page.act":
             var t = try await tab(); if t == nil { t = try await active() }
+            var a = a
+            // By name: found first, then pressed by its number, so a page that changes in between can't pass for a press
+            if a["ref"] == nil, let name = a["name"] as? String, !name.isEmpty {
+                for _ in 0..<4 {
+                    do {
+                        let f = try await page(t!, "has", [name, a["action"] as? String == "type", top])
+                        if let n = f as? NSNumber { a["ref"] = n } else if f != nil { continue }
+                        break
+                    } catch is CancellationError { throw CancellationError() } catch { try await Task.sleep(nanoseconds: 300_000_000) }
+                }
+                if a["ref"] == nil {
+                    let v = try await view(t!, false); if v["human"] != nil { return v }
+                    return ["text": "Not done: nothing here is called \"\(name)\". The page now:\n" + (v["text"] as? String ?? "")]
+                }
+            }
+            a["name"] = nil
             var r = dict(try await page(t!, "act", [a.filter { $0.key != "tab" }]))
             // Approval stays tied to this tab
             if var c = r["confirm"] as? [String: Any], var then = c["then"] as? [String: Any], var args = then["args"] as? [String: Any] { args["tab"] = t!.id; then["args"] = args; c["then"] = then; r["confirm"] = c }

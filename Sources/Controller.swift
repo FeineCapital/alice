@@ -53,7 +53,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// She opens things and looks things up while the user is still talking. Anything that can't be undone waits until it is clear that they are done.
     func sure(_ tool: String, _ a: [String: Any]) async throws {
         let opens = tool == "open_app" || tool == "chrome" && ["open", "switch", "new"].contains(a["action"] as? String ?? "open")
-        guard current?.fast == nil, !did, !opens, Status.acts(tool, a) || ["timer", "volume", "remember", "forget", "ask_user"].contains(tool) else { return }
+        guard current?.fast == nil, !did, !opens, a["action"] as? String != "scroll", Status.acts(tool, a) || ["timer", "volume", "remember", "forget", "ask_user"].contains(tool) else { return }
         while stillTalking || speaking && early.id == utterance && Date().timeIntervalSince(spokeAt) < 4 { try await Task.sleep(nanoseconds: 40_000_000) }
         try Task.checkCancellation(); did = true
     }
@@ -130,7 +130,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private var looking: (word: String, at: Date)?, answeredAt = Date.distantPast, question: String?
     private func feel() {
-        let now = Date(), talking = speaking && now.timeIntervalSince(spokeAt) < 0.9
+        let now = Date(), quiet = now.timeIntervalSince(spokeAt), talking = session && (speaking && quiet < 4 || task != nil && current?.fast == nil && quiet < 1.8)
+        pill.hears(talking)
         var w: String?
         if talking || act != nil || reply != nil || state == .typing || state == .waiting { w = nil }
         else if bubble.writing { w = "Replying" }
@@ -436,6 +437,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     /// Gives Claude what is left of a sentence. `again`: it had only the beginning so far.
     private func hand(_ l: Live, _ text: String, again: Bool) {
+        if joins(text) { return }
         var note = ""
         if !l.done.isEmpty { note += "\n(The whole sentence was: \"\(text)\". Already done: \(l.done.joined(separator: "; ")). Do only the rest.)" }
         if again {
@@ -444,6 +446,21 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             jobs.removeAll { $0.fast == nil }; replaces = false
         }
         submit(Job(text: l.rest, fast: nil, note: note), sentence: text)
+    }
+
+    /// "No, not that one", "wait": that stops her at once, so it doesn't join.
+    private static let turnsBack = "^(?:oh |um |uh )?(?:no|nope|don['\u{2019}]?t|do not|wait|hold on|actually|cancel|never ?mind|stop|scratch that|not|instead|i mean|i meant)\\b"
+    /// The sentences that make up the job she is on.
+    private var pieces: [(id: Int, text: String)] = []
+    /// New words for a job that is already moving. They join it, and nothing starts over.
+    private func joins(_ text: String) -> Bool {
+        let part = utterance >= 0 && pieces.contains { $0.id == utterance }
+        guard task != nil, current != nil, current?.fast == nil, typist == nil, part || text.range(of: Self.turnsBack, options: [.regularExpression, .caseInsensitive]) == nil, brain.add(utterance, text) else { return false }
+        if part, let i = pieces.firstIndex(where: { $0.id == utterance }) { pieces[i].text = text } else { pieces.append((utterance, text)) }
+        current?.text = pieces.map(\.text).joined(separator: " ")
+        replaces = false; goesOn = false; bubble.hide(); Log.action("more was said, and it joined the job")
+        if paused { paused = false; watch(); go(.working) }
+        return true
     }
 
     // MARK: typing along
@@ -536,19 +553,20 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Volume, timers and playback don't disturb a task that is already running.
             if task != nil, current?.fast == nil, ["volume", "timer", "note", "mac_info"].contains(c.tool) || c.input["site"] as? String == "media" {
                 Task { do { let r = try await tools.run(c.tool, c.input); if Answers.tools.contains(c.tool), let t = r as? String { bubble.fail(t) } } catch { bubble.fail(error.localizedDescription) } }
+            } else if joins(sentence) { continue     // it goes with what she is doing
             } else { submit(Job(text: sentence, fast: c, note: ""), sentence: sentence) }
         }
     }
 
-    private struct Job { var text: String; let fast: Fast.Call?; var note: String; var at = Date() }
+    private struct Job { var text: String; let fast: Fast.Call?; var note: String; var at = Date(), id = -1 }
 
     private static let joined = "\n(They stopped for a moment in the middle. This is the whole request, so do it once, and drop the shorter one before it.)"
     /// Parts of one sentence run in order. A new sentence replaces the running task, unless it starts with "and" or "also".
     private func submit(_ job: Job, sentence: String) {
-        var job = job, old: Task<Void, Never>?
+        var job = job, old: Task<Void, Never>?; job.id = utterance
         let first = Live.key(sentence).components(separatedBy: " ").first ?? ""
         // "no, don't", "wait", "actually": that changes the request, it doesn't finish it
-        if goesOn, sentence.range(of: "^(?:oh |um |uh )?(?:no|nope|don['\u{2019}]?t|do not|wait|hold on|actually|cancel|never ?mind|stop|scratch that|not|instead|i mean|i meant)\\b", options: [.regularExpression, .caseInsensitive]) != nil { goesOn = false }
+        if goesOn, sentence.range(of: Self.turnsBack, options: [.regularExpression, .caseInsensitive]) != nil { goesOn = false }
         if goesOn, let t = task {
             // The rest of a sentence joins its beginning. A quick command in between just runs too.
             if job.fast == nil, let c = current, c.fast == nil, !did {
@@ -582,7 +600,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             defer { watcher.cancel() }
             while !Task.isCancelled, !jobs.isEmpty {
                 let j = jobs.removeFirst()
-                current = j; act = nil; looking = nil; worked = false; did = false
+                current = j; pieces = [(j.id, j.text)]; act = nil; looking = nil; worked = false; did = false
                 let problem = await perform(j); looking = nil
                 if Task.isCancelled { return }
                 if let problem { bubble.fail(problem) } else { bubble.settle() }
@@ -633,7 +651,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if ["remember", "forget", "memory"].contains(f.tool) { return error.localizedDescription }
                     // Missing permissions and setup need the user, so there is no point asking Claude.
                     if error.localizedDescription.contains("access") || error.localizedDescription == Pages.off.msg { throw error }
-                    if f.tool == "press" { prompt = "\(j.text)\n(Nothing on screen is called exactly that, or several things are.)" }
+                    if f.tool == "page_act" { prompt = "\(j.text)\n(It isn't clear which one on the page that is. Have a look.)" }
+                    else if f.tool == "press" { prompt = "\(j.text)\n(Nothing on screen is called exactly that, or several things are.)" }
                     else { prompt = "Do only this step: \(f.tool) \(f.input). It just failed: \(error.localizedDescription)\n(It came from the sentence: \"\(j.text)\". The other parts are handled separately.)" }
                 }
             }
@@ -650,20 +669,22 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let where_ = place.map { ", page in front: \"\($0.title.prefix(120))\" (\($0.at.prefix(160)))" + ($0.others.isEmpty ? "" : ", other open sites: \($0.others.joined(separator: " "))") } ?? native.map { ", window: \"\($0.prefix(120))\"" } ?? ""
             let quiet = asks.suffix(3).contains(true) ? ", don't ask anything back this time" : ""
             let df = DateFormatter(); df.dateFormat = "EEE MMM d yyyy h:mm a"
-            let t = try await brain.run(prompt, context: "\(df.string(from: Date())), front app: \(front)\(where_)\(quiet)\(Answers.home.map { ", user's city: \($0.label)" } ?? "")\(site.map { ", current site: \($0)" } ?? ""), screen access: \(AX.canSee ? "on" : "off"), bypass permissions: \(autoSend ? "on" : "off")", sees: sees, tools: tools, checkpoint: checkpoint)
+            defer { tools.pages.rest() }
+            let t = try await brain.run(prompt, context: "\(df.string(from: Date())), front app: \(front)\(where_)\(quiet)\(Answers.home.map { ", user's city: \($0.label)" } ?? "")\(site.map { ", current site: \($0)" } ?? ""), screen access: \(AX.canSee ? "on" : "off"), bypass permissions: \(autoSend ? "on" : "off")", sees: sees, tools: tools, checkpoint: checkpoint, heardOut: heardOut)
+            let all = current?.text ?? j.text      // with what was added on the way
             if let t { Log.debug("answer: \(t)"); answeredAt = Date(); question = t.hasSuffix("?") ? t : nil; asks = (asks + [question != nil]).suffix(6) }
             if j.fast == nil {
-                brain.heard(j.text, t)
+                brain.heard(all, t)
                 // Silence without doing anything means it wasn't meant for her, so there is nothing to note either
-                if !brain.did.contains(where: { $0.tool == "forget" }), t != nil || !brain.did.isEmpty { Notes.heard(j.text, after: answers); noteSoon() }
+                if !brain.did.contains(where: { $0.tool == "forget" }), t != nil || !brain.did.isEmpty { Notes.heard(all, after: answers); noteSoon() }
             }
             try await checkpoint()     // they went on talking: the answer has to fit all of it
-            if worked, t.map({ Reply.onlyDone($0, asked: j.text) }) ?? true {
-                learn(j, t)
+            if worked, t.map({ Reply.onlyDone($0, asked: all) }) ?? true {
+                if all == j.text { learn(j, t) }
                 if Date().timeIntervalSince(started) > 20, brain.did.last?.tool != "fail" { pill.say("All done") }     // a long job, and they may have looked away
                 return nil
             }
-            learn(j, t)
+            if all == j.text { learn(j, t) }
             return t
         } catch is CancellationError { if j.fast == nil { Notes.heard(j.text, after: nil); noteSoon() }; return nil } catch {
             Log.action("error: \(error.localizedDescription)")
@@ -743,8 +764,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func checkpoint() async throws {
         try Task.checkCancellation()
         while paused { try await Task.sleep(nanoseconds: 100_000_000) }
-        // Still talking: nothing is done until the rest is in
-        while stillTalking { try await Task.sleep(nanoseconds: 50_000_000) }
+        // Still talking, and nothing is done yet: the rest comes first. Later on she just keeps going, and new words join in.
+        while stillTalking, !brain.underway { try await Task.sleep(nanoseconds: 50_000_000) }
+        try Task.checkCancellation()
+    }
+
+    /// Before a job ends: they may be in the middle of saying more.
+    private func heardOut() async throws {
+        while speaking, Date().timeIntervalSince(spokeAt) < 4 { try await Task.sleep(nanoseconds: 40_000_000) }
         try Task.checkCancellation()
     }
 

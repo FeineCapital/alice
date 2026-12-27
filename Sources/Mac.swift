@@ -67,9 +67,10 @@ enum Mac {
     enum Reuse: String { case none, here, any, `switch` }
     static func staysInTab(_ u: URL) -> Bool { ["www.youtube.com", "soundcloud.com", "www.google.com"].contains(u.host ?? "") || u.path.hasPrefix("/search") || searchSite(u.absoluteString) != nil }
 
-    @MainActor static func chromeOpen(_ url: URL, reuse: Reuse = .none) async throws {
+    /// True when a page was really loaded, false when it was already open and only came forward.
+    @discardableResult @MainActor static func chromeOpen(_ url: URL, reuse: Reuse = .none) async throws -> Bool {
         #if TESTCLI
-        guard ProcessInfo.processInfo.environment["CHROME_ID"] != nil else { print("WOULD OPEN", url, reuse); return }      // tests never touch the user's own Chrome
+        guard ProcessInfo.processInfo.environment["CHROME_ID"] != nil else { print("WOULD OPEN", url, reuse); return true }      // tests never touch the user's own Chrome
         #endif
         if let host = url.host {
             // All in one go, because every extra script costs a tenth of a second. An empty tab is used up before a new one is made.
@@ -91,6 +92,7 @@ enum Mac {
                     set URL of t to u
                   end if
                   activate
+                  if howTo is "switch" then return "had"
                   return "ok"
                 end if
                 if howTo is "any" or howTo is "switch" then
@@ -103,6 +105,7 @@ enum Mac {
                         set active tab index of w to i
                         set index of w to 1
                         activate
+                        if howTo is "switch" then return "had"
                         return "ok"
                       end if
                     end repeat
@@ -119,11 +122,12 @@ enum Mac {
             end run
             """, [url.absoluteString, host, reuse.rawValue, url.fragment == nil ? "window.__aliceOld=1" : "0"], timeout: 5)      // the old page is marked, so it is never read as the new one
             try Task.checkCancellation()
-            if r == "ok" { return }
+            if r == "ok" || r == "had" { return r == "ok" }
         }
         guard let c = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Pages.app) else { throw Failure("Chrome isn't installed.") }
         let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = true
         _ = try await NSWorkspace.shared.open([url], withApplicationAt: c, configuration: cfg)
+        return true
     }
     @MainActor static func chromeFront() {
         #if TESTCLI

@@ -1,6 +1,8 @@
 // Injected on demand into the page Alice is working on. Nothing runs on pages otherwise.
 if (!window.__alice) window.__alice = (() => {
-  const J = {}, refs = [];
+  const J = {}, refs = [], nums = new WeakMap(); let base = 0;
+  // A control keeps its number while the page is open, and no two pages share one. So steps planned from one look still hit the right thing.
+  const num = e => { let n = nums.get(e); if (!n) { refs.push(e); nums.set(e, n = base + refs.length); } return n; };
   const CTRL = 'a[href],button,input,textarea,select,summary,[contenteditable=""],[contenteditable=true],[contenteditable=plaintext-only],[role=button],[role=link],[role=tab],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox],[role=textbox],[role=searchbox],[onclick]';
   const ALWAYS = /\b(send|repost|retweet|quote|publish|submit|delete|remove|discard|trash|erase|unsend|block|leave|pay|buy|purchase|order|checkout|check out|donate|transfer|withdraw|deposit|swap|trade|sell|bid|subscribe|confirm|approve|report spam|empty|deactivate|authorize|complete (?:reservation|booking)|book now|request to book)\b/i;
   const IFDRAFT = /\b(post|reply|tweet|comment|share|forward|save|update|done|ok|yes|continue|next|create|add|invite)\b/i;
@@ -121,17 +123,122 @@ if (!window.__alice) window.__alice = (() => {
   };
   const still = (quiet, most) => new Promise(res => { let t = setTimeout(end, quiet); const cap = setTimeout(end, most), mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(end, quiet); }); function end() { clearTimeout(t); clearTimeout(cap); mo.disconnect(); res(); } mo.observe(document, { subtree: true, childList: true }); });
   // Waits for the page to stop changing, briefly, then reads it.
-  J.view = async full => {
+  J.view = async (full, from, fresh) => {
     await J.wait(() => document.readyState !== 'loading', 6000);
     await still(280, 1600);
     // A page that is still only its frame gets a moment more
     if (clean(document.body?.innerText).length < 200) { await J.wait(() => (document.body?.innerText || '').length > 400, 2500); await still(200, 700); }
-    const h = J.human(); return h ? { human: h } : { ...J.read(full), view: 1 };
+    if (fresh && !J.human()) await J.tidy();
+    const h = J.human(); return h ? { human: h } : { ...J.read(full, from), view: 1 };
   };
+  const SHUT = /^(?:(?:close|dismiss)(?: (?:dialog|modal|pop-?up|this|window|banner|sign-?in info\.?))?|got it!?|no,? thanks?|not now|maybe later|skip(?: for now)?|[x\u00d7\u2715\u2716])$/i;
+  /** A small pop-up that came up by itself while the page opened: Escape, the way a person would. If that does nothing, its own close button. */
+  J.tidy = async () => {
+    if (/log-?in|sign-?in|sign-?up|checkout|compose|auth/i.test(location.pathname)) return;
+    for (let i = 0; i < 2; i++) {
+      const d = J.pops().find(d => clean([...new Set((d.innerText || '').split('\n'))].join(' ')).length < 500 && !d.querySelector('textarea,[contenteditable=true]')); if (!d) return;
+      const gone = async ms => { for (let t = 0; t < ms; t += 40) { if (!d.isConnected || !J.pops().includes(d)) return true; await sleep(40); } return false; };
+      J.press(d.contains(document.activeElement) ? document.activeElement : d, 'Escape'); if (d.matches('dialog[open]')) d.close();
+      if (await gone(360)) continue;
+      const b = [...d.querySelectorAll('button,[role=button]')].filter(visible).find(e => SHUT.test(label(e)) && !J.risk(e)); if (!b) return;
+      J.fire(b, true); if (!await gone(600)) return;
+    }
+  };
+
+  // MARK: her pointer. A picture only: it can't be clicked, and it goes away by itself.
+  const sleep = ms => new Promise(r => setTimeout(r, ms)), calmly = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ptr, spot = null, fade, turn = 0, acting = false, home = null;
+  const draw = () => {
+    if (ptr?.isConnected) return ptr;
+    const NS = 'http://www.w3.org/2000/svg', v = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'), b = document.createElement('b');
+    ptr = document.createElement('div'); ptr.setAttribute('aria-hidden', 'true');
+    ptr.style.cssText = 'all:initial;position:fixed;inset:auto;left:0;top:0;width:29px;height:29px;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;z-index:2147483647;opacity:0;filter:drop-shadow(0 4px 9px rgba(0,0,0,.35))';
+    v.setAttribute('viewBox', '0 0 28 28'); v.style.cssText = 'display:block;width:29px;height:29px;margin:-4px 0 0 -4px;fill:#d97757;stroke:#fff;stroke-width:2.2;stroke-linejoin:round;transform-origin:4px 4px';
+    p.setAttribute('d', 'M4 3.500 23.500 12l-8.300 2.900L12 23.500z'); v.append(p);
+    b.textContent = 'Alice'; b.style.cssText = 'position:absolute;left:19px;top:20px;background:#d97757;color:#fff;font:600 12px/1 -apple-system,system-ui,sans-serif;padding:5px 9px 6px;border-radius:3px 11px 11px;white-space:nowrap';
+    ptr.append(v, b); document.documentElement.append(ptr);
+    return ptr;
+  };
+  const go = async (x, y, ms = 180) => {
+    if (document.hidden) return;
+    const p = draw(), from = spot || [innerWidth * .5, 60];
+    // Above everything, also above a pop-up that came later
+    try { if (p.popover !== 'manual') p.popover = 'manual'; if (!p.matches(':popover-open')) p.showPopover(); else if (document.querySelector('dialog[open],[popover]:popover-open:not([aria-hidden=true])')) { p.hidePopover(); p.showPopover(); } } catch { p.removeAttribute('popover'); }
+    if (calmly || Math.hypot(x - from[0], y - from[1]) < 6) ms = 0;
+    p.style.transition = 'none'; if (!spot) p.style.transform = `translate(${from[0]}px,${from[1]}px)`; p.getBoundingClientRect();
+    p.style.transition = `transform ${ms}ms cubic-bezier(.35,.05,.2,1),opacity 120ms`; p.style.opacity = 1; p.style.transform = `translate(${x}px,${y}px)`; spot = [x, y];
+    clearTimeout(fade); fade = setTimeout(() => { p.style.opacity = 0; }, 2600);
+    if (ms) await sleep(ms);
+  };
+  /** Brings a control into view, goes there and presses, all to be seen. */
+  const aim = async el => {
+    if (document.hidden) return;
+    let r = el.getBoundingClientRect();
+    if ((r.top < 0 || r.bottom > innerHeight) && r.height < innerHeight) {
+      el.scrollIntoView({ block: 'center', behavior: calmly ? 'instant' : 'smooth' });
+      for (let i = 0, y = null; i < 9; i++) { await sleep(45); const now = el.getBoundingClientRect().top; if (i > 2 && now === y) break; y = now; }
+      r = el.getBoundingClientRect();
+    }
+    if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight) return;
+    await go(r.x + Math.min(r.width / 2, 170), r.y + r.height / 2);
+    if (!calmly) ptr?.firstChild.animate([{ transform: 'scale(1)' }, { transform: 'scale(.78)' }, { transform: 'scale(1)' }], { duration: 190 });
+  };
+  /** While Claude thinks: down the page a little, from one thing to the next. It never presses anything, and stops the moment the user does something. */
+  J.stroll = () => { roam().catch(() => {}); };
+  const roam = async () => {
+    const id = ++turn, off = () => id !== turn || acting || document.hidden;
+    if (calmly || acting || document.hidden || J.pops().length || editable(document.activeElement)) return;
+    const list = J.items(), at = scrollY; home = at;
+    const things = list.length > 2 ? list.map(i => i.c) : [...document.querySelectorAll('h1,h2,h3,a[href],button')].filter(e => { const r = e.getBoundingClientRect(); return visible(e) && r.width > 60 && r.height > 14; }).slice(0, 60);
+    const past = new Set();
+    for (let i = 0; i < 14; i++) {
+      if (off()) return;
+      if (i && i < 6) { scrollBy({ top: innerHeight * .16, behavior: 'smooth' }); await sleep(330); if (off()) return; }
+      const e = things.find(e => { if (past.has(e) || !e.isConnected) return false; const r = e.getBoundingClientRect(), y = r.top + Math.min(r.height / 2, 160); return y > 90 && y < innerHeight - 60 && r.left >= 0 && r.right <= innerWidth + 2; });
+      if (!e) { if (i > 5) return; continue; }
+      past.add(e); const r = e.getBoundingClientRect(); await go(r.x + Math.min(r.width / 2, 170), r.top + Math.min(r.height / 2, 160), 380); await sleep(240);
+    }
+  };
+  /** She is done: back to where the page was. */
+  J.rest = () => { turn++; if (home != null && Math.abs(scrollY - home) > 4) scrollTo({ top: home, behavior: calmly ? 'instant' : 'smooth' }); home = null; if (ptr) ptr.style.opacity = 0; };
+  for (const k of ['wheel', 'pointerdown', 'keydown', 'touchmove']) addEventListener(k, e => { if (e.isTrusted) { turn++; home = null; } }, { capture: true, passive: true });
+
+  // MARK: finding things by what they are called, or by their place in the list
+  const plain = s => clean(s).toLowerCase().replace(/[^\p{L}\p{N}$ ]+/gu, ' ').replace(/ +/g, ' ').trim();
+  J.find = (name, field) => {
+    const want = plain(name); if (!want) return null;
+    const pops = J.pops(), up = e => pops.some(p => p.contains(e));
+    let all = [...document.querySelectorAll(CTRL)].filter(e => visible(e) && !e.disabled && (!field || editable(e))).map(e => ({ e, t: plain(label(e) || e.innerText) }));
+    if (pops.length) all = [...all.filter(x => up(x.e)), ...all.filter(x => !up(x.e))];
+    const some = all.filter(x => ` ${x.t} `.includes(` ${want} `)), first = some[0]?.e;
+    return (all.find(x => x.t === want) || all.find(x => x.t.startsWith(want + ' ')))?.e || (first && some.every(x => first.contains(x.e) || x.e.contains(first)) ? first : null);
+  };
+  /** The number of the control with that name. It may still be on its way, so it waits a moment. */
+  J.has = async (name, field, from) => {
+    if (from && !refs.length) base = from;
+    for (let i = 0; i < 10; i++) { const e = J.find(name, field); if (e) return num(e); await sleep(200); }
+    return null;
+  };
+  /** The main list on a page, such as homes, products or articles. Empty when it isn't clear which list that is. */
+  J.items = () => {
+    const groups = new Map(), used = new Set();
+    for (const a of [...document.querySelectorAll('a[href]')].slice(0, 600)) {
+      if (used.has(a.href) || !/^https?:/.test(a.href) || !visible(a) || a.closest('nav,header,footer,[role=navigation],[role=banner],[role=contentinfo]')) continue;
+      // The card is the biggest thing around a link that leads nowhere else
+      let c = a; while (c.parentElement && c.parentElement !== document.body && [...c.parentElement.querySelectorAll('a[href]')].every(o => o.href === a.href)) c = c.parentElement;
+      const r = c.getBoundingClientRect(); if (r.width < 120 || r.height < 40) continue;
+      used.add(a.href); const k = c.tagName + '|' + (c.getAttribute('class') || ''); groups.set(k, [...(groups.get(k) || []), { a, c, r }]);
+    }
+    const size = g => g.reduce((n, i) => n + i.r.width * i.r.height, 0), [one, two] = [...groups.values()].filter(g => g.length > 2).sort((x, y) => size(y) - size(x));
+    return one && (!two || size(one) > size(two) * 1.5) ? one : [];
+  };
+  J.nth = n => J.items().map(i => ({ ...i, r: i.c.getBoundingClientRect() })).filter(i => i.r.bottom > 60).sort((x, y) => Math.abs(x.r.top - y.r.top) > 40 ? x.r.top - y.r.top : x.r.left - y.r.left)[n - 1]?.a;
+
   J.q = s => [...document.querySelectorAll(s)].find(visible);
 
-  J.read = full => {
-    refs.length = 0;
+  J.read = (full, from) => {
+    if (from && !refs.length) base = from;
+    let count = 0;
     const out = [], H = innerHeight, V = innerWidth, pops = J.pops(); let buf = '', size = 0, most = 9000, inside = null; const seen = new Set();
     const flush = () => { const t = clean(buf); buf = ''; if (t) { out.push(t.slice(0, 600)); size += t.length; } };
     // Something without a height of its own can still hold what is on screen, such as a pop-up at the end of the page
@@ -139,16 +246,16 @@ if (!window.__alice) window.__alice = (() => {
     // A page marked as hidden because a pop-up is open is still there to be read
     const behind = e => { const r = e.getBoundingClientRect(); return r.width > V * .5 && r.height > H * .5; };
     const walk = n => {
-      if (size > most || refs.length > 220 || n !== inside && pops.includes(n)) return;
+      if (size > most || count > 220 || n !== inside && pops.includes(n)) return;
       if (n.nodeType === 3) { buf += n.data; return; }
       if (n.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|HEAD)$/i.test(n.tagName)) return;
       const contents = getComputedStyle(n).display === 'contents';
       if (!contents && (n.getAttribute('aria-hidden') === 'true' && !n.matches(CTRL) && !behind(n) || !(n.checkVisibility?.({ visibilityProperty: true }) ?? true) || !near(n))) return;
       if (n.matches(CTRL)) {
         if (n.tagName === 'A' && n.href) { if (seen.has(n.href) && !label(n) && !clean(n.innerText)) return; seen.add(n.href); }
-        flush(); refs.push(n);
+        flush(); count++; const id = num(n);
         const kind = n.isContentEditable || n.tagName === 'TEXTAREA' ? 'textbox' : n.getAttribute('role') || { A: 'link', BUTTON: 'button', SELECT: 'select', INPUT: n.type || 'input' }[n.tagName] || 'control';
-        const name = label(n); let s = `[${refs.length}] ${kind} ${name}`;
+        const name = label(n); let s = `[${id}] ${kind} ${name}`;
         // What a card says besides its name, such as the price
         if (n.hasAttribute('aria-label') || n.hasAttribute('aria-labelledby')) { const has = name.toLowerCase(), more = clean(n.innerText).split(' ').filter(w => !has.includes(w.toLowerCase())); if (more.length > 1) s += ' | ' + more.join(' ').slice(0, 130); }
         if (editable(n)) s += secret(n) ? ' (off limits)' : ` = "${value(n).slice(0, 200)}"`;
@@ -165,22 +272,25 @@ if (!window.__alice) window.__alice = (() => {
     for (const p of pops) { out.push('A pop-up is open in front of the page:'); inside = p; most = size + 2600; walk(p); flush(); }
     if (pops.length) out.push('The page behind it:');
     inside = null; most = size + 9000; walk(document.body); flush();
-    return { text: `${document.title} | ${location.href}\n${out.join('\n')}` };
+    return { text: `${document.title} | ${location.href}\n${out.join('\n')}`, top: base + refs.length };
   };
 
-  J.act = a => {
-    const el = a.ref ? refs[a.ref - 1] : document.activeElement;
+  J.act = async a => { turn++; acting = true; try { return await act(a); } finally { acting = false; } };
+  const act = async a => {
     const h = J.human(); if (h) return { human: h };
-    if (a.ref && !el?.isConnected) throw Error(`Control [${a.ref}] is gone. Call page_read again.`);
+    const el = a.ref ? refs[a.ref - base - 1] : a.nth ? J.nth(a.nth) : document.activeElement;
+    if (a.ref && !el?.isConnected) throw Error(`Control [${a.ref}] isn't on this page anymore. Use the numbers of the page as it is now.`);
+    if (a.nth && !el) throw Error('It is not clear which list they mean.');
     const then = { cmd: 'page.act', args: a };
     if (a.action === 'click') {
       if (J.risk(el)) { const g = J.gate(el, '', then, a.approved); if (g) return g; }
       const link = el.closest('a[target]'); if (link) link.target = '_self';      // one tab
-      J.fire(el);
+      await aim(el); J.fire(el);
     } else if (a.action === 'type') {
       if (!editable(el)) throw Error('That is not a text field.');
+      await aim(el);
       J.fill(el, a.text || '');
-      if (a.enter) return J.act({ action: 'key', text: 'Enter', ref: a.ref });
+      if (a.enter) return act({ action: 'key', text: 'Enter', ref: num(el) });
     } else if (a.action === 'key') {
       const k = { enter: 'Enter', escape: 'Escape', esc: 'Escape', tab: 'Tab', arrowup: 'ArrowUp', arrowdown: 'ArrowDown', pageup: 'PageUp', pagedown: 'PageDown' }[(a.text || '').toLowerCase()];
       if (!k) throw Error('That key is not allowed.');
@@ -194,8 +304,9 @@ if (!window.__alice) window.__alice = (() => {
         const go = J.press(t, k);
         if (k === 'Enter' && go && t.form) t.form.requestSubmit();
       }
-    } else if (a.action === 'scroll') scrollBy(0, (/up/i.test(a.text || '') ? -.85 : .85) * innerHeight);
+    } else if (a.action === 'scroll') { scrollBy({ top: (/up/i.test(a.text || '') ? -.85 : .85) * innerHeight, behavior: calmly ? 'instant' : 'smooth' }); await sleep(320); }
     else if (a.action === 'select') {
+      await aim(el);
       const o = [...el.options].find(o => o.text.trim().toLowerCase() === (a.text || '').toLowerCase()) || [...el.options].find(o => o.text.toLowerCase().includes((a.text || '').toLowerCase()));
       if (!o) throw Error('No such option.'); el.value = o.value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
     } else throw Error('Unknown action.');

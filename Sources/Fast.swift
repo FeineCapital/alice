@@ -124,6 +124,10 @@ enum Fast {
                 if let g = m("(?:play|put on)(?: me)? \(named)(.+)"), !vague.contains(g[0]), g[0].range(of: "\\b(?:first|second|third|last|my)\\b", options: .regularExpression) == nil { return ("site", ["site": ctx, "action": "play", "query": g[0]]) }
             }
         }
+        // "Open the second one", on any page with a clear list. When it isn't clear, Claude has a look.
+        if let here, !here.isEmpty, !["x.com", "discord.com", "mail.google.com"].contains(here), let g = m("(?:open|open up|click|click on|pick|choose|select|go to|go into|show me|pull up|let's see|let me see|try) (?:the )?(first|top|second|third|fourth|fifth|sixth) (?:one|result|link|home|house|place|listing|rental|hotel|apartment|item|product|option|article|story|post|video)") {
+            return ("page_act", ["action": "click", "nth": ["first": 1, "top": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6][g[0]] ?? 1])
+        }
         if let g = m("(?:google|search (?:google |the web )?for) (.+)"), g[0].range(of: " (?:on|in) ", options: .regularExpression) == nil { return ("chrome", ["action": "open", "target": "https://www.google.com/search?q=" + (g[0].addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")]) }
 
         if let g = m("(?:set |turn |put )?(?:the )?volume (?:to |at |up to |down to )?(\\d{1,3})(?: ?%| percent)?") { return ("volume", ["level": Int(g[0])!]) }

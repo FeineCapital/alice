@@ -104,8 +104,15 @@ final class Pill: NSObject, NSTextFieldDelegate {
         guard let base, base != .typing else { return nil }
         if let held { return Face(word: held, look: .full) }
         if base == .name { return Face(word: "Say \u{201C}Alice\u{201D}", look: .full) }
+        if ears { return Face(word: "Listening", look: .listening) }
         if let mood, base != .paused { return Face(word: mood, look: .working) }
         return base == .working ? Face(word: doing, look: .working) : base == .paused ? Face(word: "Paused", look: .paused) : Face(word: "Listening", look: .listening)
+    }
+    /// They are talking, or stopped for a moment to think. Whatever she is doing by then goes on, and its word comes once they are done.
+    private var ears = false
+    func hears(_ on: Bool) {
+        guard on != ears else { return }
+        ears = on; update(now: on, calm: 0.3)
     }
     /// What she does while nothing happens on the Mac: Thinking, Replying. Nil is Listening again. It stays long enough to be read, but never keeps up an answer.
     private var mood: String?

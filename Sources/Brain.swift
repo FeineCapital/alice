@@ -74,7 +74,8 @@ final class Brain {
     For a task, use the fewest, fastest tool calls.
     Be quick. Opening a page and every page_act that clicks, presses a key or scrolls already gives you the new page, so don't call page_read after them. app_act gives you the window's new controls, and click_at, drag and draw give you a new screenshot, so don't call app_read or screenshot after them either. To search a site, open its search results address directly instead of typing in its search box. When you know the next steps, send them together, also clicks on one screenshot: each waits for the one before it, and if a spot has changed by then, the app stops there and shows you.
     When a page needs time, such as a check, an upload or a result, call page_read once with wait_for. Never read the same page again and again to wait. Long jobs with many parts are fine: work through every one, and keep your place.
-    On a website: open it, look, click, look again, one step at a time, by the shortest way. Put every detail they gave, such as dates, price and people, into the search address if you know how that site writes it, otherwise into its own fields. Never make up an address. You can use what is behind a pop-up without closing it. When they ask you to find something, open the one that fits best and say what it costs.
+    They often keep talking while you work, with pauses to think. Start on what you know right away, and never ask for a detail they may be about to say. What they add comes to you as you go: keep what is done and take it from there.
+    On a website, plan the whole way and send every step you can foresee together, in one message. page_act takes a name instead of a ref: the words on the button or field, so you can press things on a page you haven't seen yet. The numbers of controls stay good after the page changes, as long as it is the same page. Look again only when you have to see something before you can choose. Put every detail they gave, such as dates, price and people, into the search address if you know how that site writes it, otherwise into its own fields. Never make up an address. You can use what is behind a pop-up without closing it. When they ask you to find something, open the one that fits best and say what it costs.
     If a site wants proof that a person is there, such as an I'm human box, a puzzle or a continue shopping check, or the user has to sign in, call hand_over. Never tick or answer it yourself, and don't give up: the user does that one step and you get the page back to carry on.
     Order of preference: site, chrome, open_app, messages; then page_read and page_act for any other web page; then app_read and app_act for native apps; screenshot, zoom and click_at only if those fail. To drag something, use app_act drag when both ends have numbers, otherwise take a screenshot and use drag. To draw a picture, use draw once for all of it, never drag line by line. If a step fails, try the next method before giving up. If page_read or page_act say a Chrome option is off, use app_read and app_act with the app Google Chrome instead. Never suggest a Chrome extension. Speech recognition often gets names wrong, so match servers, people and songs by sound.
     You are in a running spoken conversation. The words come from speech recognition, so expect small mishearings and fix obvious ones. Only when the words are clearly not meant for you, such as song lyrics, a video or other people talking to each other, do nothing and reply with just: ok. If you aren't sure, they are talking to you.
@@ -138,11 +139,29 @@ final class Brain {
         session.dataTask(with: r).resume()
     }
 
+    /// What they said while a job was already moving. It joins the job, and nothing that is done is lost.
+    private var more: [(id: Int, text: String)] = [], acted = false, closing = false, redo = false, asking: Task<[String: Any], Error>?
+    /// She has done something in this job. Before that, starting over with all the words costs nothing.
+    var underway: Bool { busy && !closing && (acted || !(turn?.started.isEmpty ?? true)) }
+    /// False when there is no job to join. The same sentence again, now with more words, takes the place of its shorter form.
+    func add(_ id: Int, _ said: String) -> Bool {
+        guard underway else { return false }
+        more.removeAll { $0.id == id }; more.append((id, said))
+        // Claude is thinking without having heard this, so that thought is dropped. A step that has begun is finished first.
+        if let t = turn, t.state == .arriving, t.started.isEmpty { t.state = .broken; redo = true; asking?.cancel() }
+        return true
+    }
+    private func joined() -> [String: Any]? {
+        guard !more.isEmpty else { return nil }
+        let t = more.map { "\"\($0.text)\"" }.joined(separator: "\n"); more = []
+        return ["type": "text", "text": "The user went on talking while you worked. In their own words:\n\(t)\n(It goes with what you are doing: keep what is done, and change or add only what this changes. If it corrects you, follow it. If it is something new, do it too. If it is only background sound, carry on.)"]
+    }
+
     /// Runs one instruction to the end. Returns text only when Claude answered without using any tool.
-    func run(_ text: String, context: String, sees: [[String: Any]] = [], tools runner: Tools, checkpoint: @escaping () async throws -> Void) async throws -> String? {
+    func run(_ text: String, context: String, sees: [[String: Any]] = [], tools runner: Tools, checkpoint: @escaping () async throws -> Void, heardOut: @escaping () async throws -> Void = {}) async throws -> String? {
         while busy { try await Task.sleep(nanoseconds: 4_000_000) }
         try Task.checkCancellation()
-        busy = true; defer { busy = false }
+        busy = true; more = []; acted = false; closing = false; redo = false; defer { busy = false; more = []; asking = nil }
         // A long or old one starts over, with what was said carried along. Another model just carries on with the same one.
         if messages.count > 60 && !unfinished || Date().timeIntervalSince(lastUsed) > 600 { messages = []; loose = false }
         let auto = Self.choice == "auto"
@@ -176,7 +195,6 @@ final class Brain {
             AX.goHome(); Watch.screen.stop()
             if steps > 1 || saved > 0 { Log.action(String(format: "took %.1fs: %d steps, Claude %.1fs, %d pictures, %.1fs ahead%@", Date().timeIntervalSince(t0), steps, thinking, pictures, ahead, saved > 0 ? ", done right away" : "")) }
         }
-        var acted = false
         let began = Spend.total
         did = []
         var asked = Spend.total
@@ -195,15 +213,20 @@ final class Brain {
             let res: [String: Any]
             let sentAt = Date()
             do {
-                res = try await withTaskCancellationHandler { try await call() } onCancel: { worker.cancel() }
+                let ask = Task { @MainActor in try await self.call() }; asking = ask
+                res = try await withTaskCancellationHandler { try await ask.value } onCancel: { ask.cancel(); worker.cancel() }
                 steps += 1; thinking += Date().timeIntervalSince(sentAt); ahead += turn.began.map { Date().timeIntervalSince($0) } ?? 0
             } catch {
                 turn.state = .broken; turn.add.finish(); _ = try? await worker.value
+                // They said more, so it is asked again with all of it
+                if redo, !Task.isCancelled, turn.started.isEmpty, let m = joined(), var last = messages.last, last["role"] as? String == "user", let c = last["content"] as? [[String: Any]] {
+                    redo = false; last["content"] = c + [m]; messages[messages.count - 1] = last; continue
+                }
                 if let l = turn.started.last, case let b = turn.reply.upTo(l), !b.isEmpty { messages.append(["role": "assistant", "content": b]) }      // the next request closes these
                 else if !acted && !(error is CancellationError), mark < messages.count { messages.removeSubrange(mark...) }
                 throw error
             }
-            lastUsed = Date()
+            lastUsed = Date(); redo = false
             var blocks = res["content"] as? [[String: Any]] ?? []
             let stop = res["stop_reason"] as? String
             // Cut short with steps already taken: keep those, so nothing is ever done twice
@@ -220,7 +243,10 @@ final class Brain {
             if stop == "pause_turn", calls.isEmpty { continue }    // a long web search; asking again carries on
             if stop != "tool_use", !short, stop != "pause_turn" {
                 if !calls.isEmpty { messages = []; throw Failure("That got cut off. Try again.") }
-                return Self.answer(blocks)
+                // Still talking? Then this isn't over yet
+                try await heardOut()
+                if let m = joined() { messages.append(["role": "user", "content": [m]]); continue }
+                closing = true; return Self.answer(blocks)
             }
             _ = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
             try Task.checkCancellation()
@@ -232,9 +258,10 @@ final class Brain {
             }
             let next = turn.limits ? Self.next(calls.map { ($0["name"] as? String ?? "", $0["input"] as? [String: Any] ?? [:]) }) : .stay
             // She said ok together with these steps: that was all of it, so there is no need to go back and ask
-            if stop == "tool_use", !short, !turn.ended, !turn.halted, Self.saidDone(blocks), !calls.contains(where: { Self.looks.contains($0["name"] as? String ?? "") }), !results.contains(where: { $0["is_error"] as? Bool == true || Self.undone($0["content"] ?? "") }) {
+            let last = stop == "tool_use" && Self.saidDone(blocks) || turn.ended; if last { try await heardOut() }
+            if more.isEmpty, stop == "tool_use", !short, !turn.ended, !turn.halted, Self.saidDone(blocks), !calls.contains(where: { Self.looks.contains($0["name"] as? String ?? "") }), !results.contains(where: { $0["is_error"] as? Bool == true || Self.undone($0["content"] ?? "") }) {
                 for i in results.indices { if let t = results[i]["content"] as? String { results[i]["content"] = String(t.prefix(300)) } }
-                messages.append(["role": "user", "content": results]); saved += 1; return nil
+                messages.append(["role": "user", "content": results]); saved += 1; closing = true; return nil
             }
             // Only after the last step, so numbers and positions stay good for the ones before it
             if !turn.ended, let c = calls.last, let r = results.last, r["is_error"] as? Bool == false, let view = await runner.look(after: c["name"] as? String ?? "", r["content"] ?? "") {
@@ -242,9 +269,11 @@ final class Brain {
             }
             if short { results.append(["type": "text", "text": "[Your answer broke off after the steps above. They are done, so don't repeat them. Go on from there.]"]) }
             try Task.checkCancellation()
+            let extra = joined(); if let extra { results.append(extra) }
             messages.append(["role": "user", "content": results])
             pictures += results.filter { ($0["content"] as? [[String: Any]])?.contains { $0["type"] as? String == "image" } ?? false }.count
-            if turn.ended { return nil }
+            if turn.ended, extra == nil { closing = true; return nil }
+            if let c = calls.last?["name"] as? String, ["chrome", "page_act", "page_read"].contains(c) { runner.pages.stroll() }
             if turn.wantsSmart || next == .after || auto && results.contains(where: { $0["is_error"] as? Bool == true }) { now = Self.smart }
         }
         unfinished = true
@@ -436,8 +465,8 @@ let toolSchema = """
  "input_schema":{"type":"object","properties":{"action":{"type":"string","enum":["open","switch","close","new","back","forward","reload","list","profile"]},"target":{"type":"string"}},"required":["action"]}},
 {"name":"page_read","description":"Read the current Chrome tab as text. Controls have [numbers] for page_act. Set full to include what is off screen. wait_for: keep looking until the page says this, up to 90 seconds; put | between choices, such as Indexing requested|Something went wrong.",
  "input_schema":{"type":"object","properties":{"full":{"type":"boolean"},"wait_for":{"type":"string"}}}},
-{"name":"page_act","description":"Act on the current Chrome tab. click ref; type text into ref (replaces what is there, enter submits a search); key: Enter, Escape, Tab, ArrowUp, ArrowDown, PageUp, PageDown; scroll: up or down in text; select an option by text in ref.",
- "input_schema":{"type":"object","properties":{"action":{"type":"string","enum":["click","type","key","scroll","select"]},"ref":{"type":"integer"},"text":{"type":"string"},"enter":{"type":"boolean"}},"required":["action"]}},
+{"name":"page_act","description":"Act on the current Chrome tab. Say which control with ref, its number, or with name, the words on it, also when the page isn't open yet. click ref; type text into ref (replaces what is there, enter submits a search); key: Enter, Escape, Tab, ArrowUp, ArrowDown, PageUp, PageDown; scroll: up or down in text; select an option by text in ref.",
+ "input_schema":{"type":"object","properties":{"action":{"type":"string","enum":["click","type","key","scroll","select"]},"ref":{"type":"integer"},"name":{"type":"string"},"text":{"type":"string"},"enter":{"type":"boolean"}},"required":["action"]}},
 {"name":"open_app","description":"Open or switch to a Mac app by name.","input_schema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}},
 {"name":"quit_app","description":"Quit a Mac app by name.","input_schema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}},
 {"name":"volume","description":"Set volume 0 to 100 with level, or change it by delta, or mute.","input_schema":{"type":"object","properties":{"level":{"type":"integer"},"delta":{"type":"integer"},"mute":{"type":"boolean"}}}},

@@ -156,7 +156,7 @@ final class Tools {
             func there() -> Bool { let t = "\(r)"; return want.contains { t.localizedCaseInsensitiveContains($0) } }
             while !there(), Date() < end { try await Task.sleep(nanoseconds: 1_000_000_000); r = try await ext("page.read", full) }
             return there() ? r : "Waited 90 seconds and it still doesn't say that. The page now:\n\(r)"
-        case "page_act": return try await ext("page.act", only(a, ["action", "ref", "text", "enter"]))
+        case "page_act": return try await ext("page.act", only(a, ["action", "ref", "name", "nth", "text", "enter"]))
         case "open_app":
             guard let u = Mac.findApp(s("name")) else { throw Failure("No app named \(s("name")).") }
             try await Mac.open(u); if Bundle(url: u)?.bundleIdentifier == Mac.chromeID { try await readyChrome() }; return "Opened."
@@ -428,7 +428,9 @@ final class Tools {
         if action == "open" {
             guard let u = Mac.webURL(target), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { throw Failure("That isn't a web address.") }
             let host = u.host ?? "", home = Mac.sites[target.lowercased()] != nil
-            try await Mac.chromeOpen(u, reuse: home ? .switch : mine.contains(host) || Mac.staysInTab(u) ? .here : .none); mine.insert(host)
+            let loaded = try await Mac.chromeOpen(u, reuse: home ? .switch : mine.contains(host) || Mac.staysInTab(u) ? .here : .none); mine.insert(host)
+            // Nobody waits for this one, but a pop-up in the way is still closed
+            if !reads, loaded, pages.on { Task { _ = try? await pages.arrived(u) } }
             guard reads, await pages.ready(), let r = try? await pages.arrived(u) else { return "Opened." }
             try Task.checkCancellation()
             if let h = r["human"] as? String { return try await person(h, tab: r["tab"]) }
