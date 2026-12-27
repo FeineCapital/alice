@@ -1,0 +1,9 @@
+local.env
+brand/made/
+.DS_Store
+build/
+*.env
+*.p12
+*.pem
+dist/
+growth/

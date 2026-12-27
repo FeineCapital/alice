@@ -1,0 +1,13 @@
+HOW TO OPEN ALICE
+
+1. Drag Alice onto the Applications folder.
+2. Open Alice from Applications. The first time, macOS says it can't check
+   the app, because Alice isn't registered with Apple. Click Done.
+3. Open System Settings, then Privacy & Security. Scroll down to the message
+   about Alice and click Open Anyway.
+4. Follow the steps on the welcome screen.
+
+You need a Mac with an Apple chip (M1 or newer), macOS 14 or later, Google
+Chrome, and your own Claude API key from platform.claude.com.
+
+The code is public: github.com/FeineCapital/alice

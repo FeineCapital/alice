@@ -1,0 +1,189 @@
+// Injected on demand into the page Alice is working on. Nothing runs on pages otherwise.
+if (!window.__alice) window.__alice = (() => {
+  const J = {}, refs = [];
+  const CTRL = 'a[href],button,input,textarea,select,summary,[contenteditable=""],[contenteditable=true],[contenteditable=plaintext-only],[role=button],[role=link],[role=tab],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox],[role=textbox],[role=searchbox],[onclick]';
+  const ALWAYS = /\b(send|repost|retweet|quote|publish|submit|delete|remove|discard|trash|erase|unsend|block|leave|pay|buy|purchase|order|checkout|check out|donate|transfer|withdraw|deposit|swap|trade|sell|bid|subscribe|confirm|approve|report spam|empty|deactivate|authorize)\b/i;
+  const IFDRAFT = /\b(post|reply|tweet|comment|share|forward|save|update|done|ok|yes|continue|next|create|add|invite)\b/i;
+  const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+  const split = s => (s || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ');
+  const visible = e => e.checkVisibility ? e.checkVisibility({ visibilityProperty: true, opacityProperty: false }) && e.getClientRects().length > 0 : e.getClientRects().length > 0;
+  const editable = e => e && (e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|file|image|reset|range|color|hidden)$/.test(e.type)));
+  const value = e => e.isContentEditable ? e.innerText.replace(/\u200b|\ufeff/g, '').replace(/\n\n/g, '\n').trim() : (e.value || '').trim();
+  const label = e => {
+    const by = e.getAttribute('aria-labelledby');
+    return clean(e.getAttribute('aria-label') || (by && by.split(' ').map(i => document.getElementById(i)?.innerText || '').join(' ')) || (editable(e) ? '' : e.innerText) ||
+      e.getAttribute('title') || e.getAttribute('data-tooltip') || e.getAttribute('placeholder') || (e.labels && e.labels[0]?.innerText) || e.querySelector?.('img[alt],svg[aria-label]')?.getAttribute('alt') ||
+      (e.type === 'submit' || e.type === 'button' ? e.value : '') || e.name || '').slice(0, 100);
+  };
+  const secret = e => e.type === 'password' || /^(cc-|one-time-code|current-password|new-password)/.test(e.autocomplete || '') ||
+    /card.?(number|num|no)|cardnumber|\bcvv|\bcvc|security.?code|password|passcode|routing|\bssn\b/i.test([e.name, e.id, e.getAttribute('aria-label'), e.placeholder].join(' '));
+  const isSearch = e => !!e && e.tagName !== 'TEXTAREA' && !(e.isContentEditable) && (e.type === 'search' || e.getAttribute('role') === 'searchbox' || !!e.closest('[role=search],form[action*=search]') || /search|^q$|find|filter|switcher/i.test([e.name, e.placeholder, e.getAttribute('aria-label'), e.id].join(' ')));
+  const drafts = root => [...(root || document).querySelectorAll('textarea,[contenteditable=true],[contenteditable=""],[contenteditable=plaintext-only],[role=textbox]')].filter(e => visible(e) && !isSearch(e) && !/recaptcha/.test(e.name || '') && editable(e) && value(e));
+
+  // What is about to go out, read from the page itself and never from the model.
+  J.outgoing = el => {
+    const a = document.activeElement, h = location.hostname;
+    const box = el.closest('[role=dialog],form,.M9,.aoI,.ip') || document;
+    const list = drafts(box).length ? drafts(box) : drafts();
+    const body = editable(el) && value(el) ? el : editable(a) && list.includes(a) ? a : list.sort((x, y) => value(y).length - value(x).length)[0];
+    let to = '', extra = '';
+    if (h === 'mail.google.com') {
+      const root = (body || el).closest('.M9,.aoI,.ip,[role=dialog]') || document;
+      const chips = [...root.querySelectorAll('[data-hovercard-id*="@"],span[email]')].filter(e => !e.closest('.gmail_quote,.a3s')).map(e => e.getAttribute('data-hovercard-id') || e.getAttribute('email'));
+      const inputs = [...root.querySelectorAll('input[name=to],input[name=cc],input[name=bcc],textarea[name=to],input[aria-label*="ecipients"]')].map(e => e.value);
+      to = [...new Set([...chips, ...inputs].map(clean).filter(Boolean))].join(', ');
+      const s = root.querySelector('input[name=subjectbox]'); if (s && s.value) extra = 'Subject: ' + s.value + '\n\n';
+    } else if (/(^|\.)(x|twitter)\.com$/.test(h)) {
+      const dlg = (body || el).closest('[role=dialog]') || document;
+      const who = clean([...clean(dlg.innerText).matchAll(/replying to\s+((?:@\w+[\s,]*(?:and\s+)?)+)/gi)].pop()?.[1]);
+      const isReply = /reply/i.test(label(el)) || /in_reply_to/.test(location.search) || (/\/status\//.test(location.pathname) && !/compose|intent/.test(location.pathname));
+      to = /\/messages|\/chat/.test(location.pathname) ? 'X direct message: ' + document.title : isReply ? 'public reply on X' + (who ? ' to ' + who : '') : 'public post on X';
+    } else if (h.endsWith('discord.com')) { const n = clean((body || el).getAttribute('aria-label')).replace(/^Message /, ''); to = (n && !/^send/i.test(n) ? n : clean(document.title)) + ' on Discord'; }
+    if (!to) to = clean(document.title).slice(0, 80) + ' (' + h + ')';
+    return { to, text: body ? extra + value(body) : '' };
+  };
+
+  J.risk = el => {
+    const l = split([label(el), el.getAttribute('data-testid'), el.getAttribute('data-tooltip'), el.id].join(' '));
+    const form = el.closest('form'), submits = (el.type === 'submit' || el.type === 'image') && form && ![...form.elements].some(isSearch) && form.elements.length > 1;
+    const button = el.tagName !== 'A' || el.getAttribute('role') === 'button';
+    if (ALWAYS.test(l) && (button || /\b(delete|remove|pay|buy|unsubscribe)\b/i.test(l))) return true;
+    if (submits) return true;
+    const has = drafts().length > 0;
+    return has && button && !editable(el) && (!label(el) || IFDRAFT.test(l));
+  };
+  J.gate = (el, verb, then, approved) => {
+    const o = J.outgoing(el);
+    if (approved) { if (approved.to !== o.to || approved.text !== o.text) throw Error('The text or recipient changed after approval, so nothing was sent.'); return null; }
+    return { confirm: { verb: verb || label(el).slice(0, 30) || 'Click unlabeled button', to: o.to, text: o.text, then } };
+  };
+
+  // `still`: press it where it is, without moving the page or hovering
+  J.fire = (el, still) => {
+    const at = el.getBoundingClientRect(), top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+    if (!still && !(top && (el.contains(top) || top.contains(el) && top !== document.body && top !== document.documentElement))) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, button: 0 };
+    if (!still) { el.dispatchEvent(new PointerEvent('pointerover', o)); el.dispatchEvent(new MouseEvent('mouseover', o)); }
+    el.dispatchEvent(new PointerEvent('pointerdown', { ...o, buttons: 1, pointerId: 1, isPrimary: true })); el.dispatchEvent(new MouseEvent('mousedown', { ...o, buttons: 1 }));
+    if (editable(el)) el.focus();
+    el.dispatchEvent(new PointerEvent('pointerup', { ...o, pointerId: 1, isPrimary: true })); el.dispatchEvent(new MouseEvent('mouseup', o));
+    el.click();
+  };
+  J.press = (el, key) => {
+    const code = { Enter: 13, Escape: 27, Tab: 9, ArrowUp: 38, ArrowDown: 40, PageUp: 33, PageDown: 34 }[key], o = { key, code: key, keyCode: code, which: code, bubbles: true, cancelable: true, composed: true };
+    const go = el.dispatchEvent(new KeyboardEvent('keydown', o)); if (go) el.dispatchEvent(new KeyboardEvent('keypress', o)); el.dispatchEvent(new KeyboardEvent('keyup', o));
+    return go;
+  };
+  const card = s => (s.match(/(?:\d[ -]?){13,19}/g) || []).some(m => [...m.replace(/\D/g, '')].reverse().reduce((a, c, i) => a + (i % 2 ? (c * 2 > 9 ? c * 2 - 9 : c * 2) : +c), 0) % 10 === 0);
+  J.fill = (el, text) => {
+    if (secret(el)) throw Error('Passwords, codes and card numbers are off limits. The user must type it.');
+    if (card(text)) throw Error('Card numbers are off limits. The user must type it.');
+    el.focus();
+    if (el.isContentEditable) {
+      const s = getSelection(), r = document.createRange(); r.selectNodeContents(el); s.removeAllRanges(); s.addRange(r);
+      if (el.matches('[data-slate-editor]')) {   // Discord
+        const d = new DataTransfer(); d.setData('text/plain', text);
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+      } else document.execCommand('insertText', false, text);
+    } else {
+      const p = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(p, 'value').set.call(el, text);
+      el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  };
+
+  J.wait = (fn, ms = 8000) => new Promise(res => {
+    let r = fn(); if (r) return res(r);
+    let t; const check = () => { r = fn(); if (r) { done(r); } }, done = v => { mo.disconnect(); clearInterval(iv); clearTimeout(t); res(v); };
+    const mo = new MutationObserver(check), iv = setInterval(check, 250);
+    mo.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-label', 'aria-pressed'] });
+    t = setTimeout(() => done(null), ms);
+  });
+  // A site asking for a real person. Alice never answers these; the user does.
+  const PERSON = /(verify|confirm|prove)( that)? (you('|’)?re|you are)( a)? (human|person|not a robot)|\bi('|’)?m (a )?human|\bi am (a )?human|\bi('|’)?m not a robot|\bi am not a robot|are you a (human|robot)|press (and|&) hold|slide to (verify|complete|unlock|continue)|slide the (piece|puzzle|slider)|drag the (slider|piece|puzzle)|unusual traffic|enter the characters you see|checking your browser|review the security of your connection/i;
+  J.human = () => {
+    const shown = e => { const r = e.getBoundingClientRect(); return visible(e) && r.width > 60 && r.height > 40 && r.bottom > 0 && r.top < innerHeight; };
+    if ([...document.querySelectorAll('iframe')].some(f => /recaptcha\/.*bframe|hcaptcha\.com.*challenge|arkoselabs|funcaptcha/.test(f.src) && shown(f))) return 'Solve the puzzle';
+    const words = t => /press (and|&) hold/i.test(t) ? 'Press and hold' : /\b(slide|drag) (to|the)\b/i.test(t) ? 'Slide it' : /characters you see/i.test(t) ? 'Type the letters' : 'Tick the box';
+    const page = clean(document.body?.innerText).slice(0, 4000);
+    if (page.length < 1500 && PERSON.test(page)) return words(page);
+    if (page.length < 700 && /(^|\.)amazon\./.test(location.hostname) && /continue shopping/i.test(page)) return 'Click Continue';
+    for (const d of document.querySelectorAll('[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]')) { const t = clean(d.innerText); if (shown(d) && t.length < 1500 && PERSON.test(t)) return words(t); }
+    return '';
+  };
+  // Waits for the page to stop changing, briefly, then reads it.
+  J.view = async full => {
+    await J.wait(() => document.readyState !== 'loading', 6000);
+    await new Promise(res => { let t = setTimeout(end, 280); const cap = setTimeout(end, 1600), mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(end, 280); }); function end() { clearTimeout(t); clearTimeout(cap); mo.disconnect(); res(); } mo.observe(document, { subtree: true, childList: true }); });
+    const h = J.human(); return h ? { human: h } : { ...J.read(full), view: 1 };
+  };
+  J.q = s => [...document.querySelectorAll(s)].find(visible);
+
+  J.read = full => {
+    refs.length = 0;
+    const out = [], H = innerHeight; let buf = '', size = 0;
+    const flush = () => { const t = clean(buf); buf = ''; if (t) { out.push(t.slice(0, 600)); size += t.length; } };
+    const near = e => { if (full) return true; const r = e.getBoundingClientRect(); return r.bottom > -100 && r.top < H * 1.5 || (r.height === 0 && r.width === 0); };
+    const walk = n => {
+      if (size > 9000 || refs.length > 200) return;
+      if (n.nodeType === 3) { buf += n.data; return; }
+      if (n.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|HEAD)$/i.test(n.tagName)) return;
+      const contents = getComputedStyle(n).display === 'contents';
+      if (!contents && (n.getAttribute('aria-hidden') === 'true' && !n.matches(CTRL) || !(n.checkVisibility?.({ visibilityProperty: true }) ?? true) || !near(n))) return;
+      if (n.matches(CTRL)) {
+        flush(); refs.push(n);
+        const kind = n.isContentEditable || n.tagName === 'TEXTAREA' ? 'textbox' : n.getAttribute('role') || { A: 'link', BUTTON: 'button', SELECT: 'select', INPUT: n.type || 'input' }[n.tagName] || 'control';
+        let s = `[${refs.length}] ${kind} ${label(n)}`;
+        if (editable(n)) s += secret(n) ? ' (off limits)' : ` = "${value(n).slice(0, 200)}"`;
+        if (n.tagName === 'SELECT') s += ` = "${n.selectedOptions[0]?.text || ''}"`;
+        if (n.checked || n.getAttribute('aria-checked') === 'true' || n.getAttribute('aria-pressed') === 'true' || n.getAttribute('aria-selected') === 'true') s += ' (on)';
+        out.push(s); size += s.length; return;
+      }
+      const block = !/^inline/.test(getComputedStyle(n).display);
+      if (block) flush();
+      for (const c of (n.shadowRoot || n).childNodes) walk(c);
+      if (n.tagName === 'SLOT') for (const c of n.assignedNodes()) walk(c);
+      if (block) flush();
+    };
+    walk(document.body); flush();
+    return { text: `${document.title} | ${location.href}\n${out.join('\n')}` };
+  };
+
+  J.act = a => {
+    const el = a.ref ? refs[a.ref - 1] : document.activeElement;
+    const h = J.human(); if (h) return { human: h };
+    if (a.ref && !el?.isConnected) throw Error(`Control [${a.ref}] is gone. Call page_read again.`);
+    const then = { cmd: 'page.act', args: a };
+    if (a.action === 'click') {
+      if (J.risk(el)) { const g = J.gate(el, '', then, a.approved); if (g) return g; }
+      J.fire(el);
+    } else if (a.action === 'type') {
+      if (!editable(el)) throw Error('That is not a text field.');
+      J.fill(el, a.text || '');
+      if (a.enter) return J.act({ action: 'key', text: 'Enter', ref: a.ref });
+    } else if (a.action === 'key') {
+      const k = { enter: 'Enter', escape: 'Escape', esc: 'Escape', tab: 'Tab', arrowup: 'ArrowUp', arrowdown: 'ArrowDown', pageup: 'PageUp', pagedown: 'PageDown' }[(a.text || '').toLowerCase()];
+      if (!k) throw Error('That key is not allowed.');
+      if (k.startsWith('Page')) scrollBy(0, (k === 'PageUp' ? -.9 : .9) * innerHeight);
+      else {
+        const t = el || document.body;
+        if (k === 'Enter' && t !== document.body && !isSearch(t)) {
+          if (!editable(t) && !J.risk(t)) { J.fire(t); return { text: 'Done.' }; }
+          const g = J.gate(t, 'Send', { cmd: 'page.act', args: { ...a, ref: a.ref } }, a.approved); if (g) return g;
+        }
+        const go = J.press(t, k);
+        if (k === 'Enter' && go && t.form) t.form.requestSubmit();
+      }
+    } else if (a.action === 'scroll') scrollBy(0, (/up/i.test(a.text || '') ? -.85 : .85) * innerHeight);
+    else if (a.action === 'select') {
+      const o = [...el.options].find(o => o.text.trim().toLowerCase() === (a.text || '').toLowerCase()) || [...el.options].find(o => o.text.toLowerCase().includes((a.text || '').toLowerCase()));
+      if (!o) throw Error('No such option.'); el.value = o.value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+    } else throw Error('Unknown action.');
+    return { text: 'Done.' };
+  };
+
+  // Screen position for a real click, used only when a site ignores scripted ones.
+  J.where = (el, zoom) => { const r = el.getBoundingClientRect(); return { x: screenX + (r.x + r.width / 2) * zoom, y: screenY + (outerHeight - innerHeight * zoom) + (r.y + r.height / 2) * zoom }; };
+  Object.assign(J, { label, value, visible, clean, drafts });
+  return J;
+})();
