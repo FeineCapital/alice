@@ -68,45 +68,60 @@ enum Mac {
     static func staysInTab(_ u: URL) -> Bool { ["www.youtube.com", "soundcloud.com", "www.google.com"].contains(u.host ?? "") || u.path.hasPrefix("/search") || searchSite(u.absoluteString) != nil }
 
     @MainActor static func chromeOpen(_ url: URL, reuse: Reuse = .none) async throws {
-        if reuse != .none, let host = url.host, !NSRunningApplication.runningApplications(withBundleIdentifier: chromeID).isEmpty {
+        #if TESTCLI
+        guard ProcessInfo.processInfo.environment["CHROME_ID"] != nil else { print("WOULD OPEN", url, reuse); return }      // tests never touch the user's own Chrome
+        #endif
+        if let host = url.host {
+            // All in one go, because every extra script costs a tenth of a second. An empty tab is used up before a new one is made.
             let r = try? await osa("""
             on run argv
               set u to item 1 of argv
               set site to "https://" & (item 2 of argv) & "/"
               set howTo to item 3 of argv
-              tell application "Google Chrome"
+              if application id "\(Pages.app)" is not running then return "none"
+              tell application id "\(Pages.app)"
                 if (count of windows) is 0 then return "none"
                 set t to active tab of front window
-                if (URL of t) starts with site then
-                  if howTo is not "switch" then set URL of t to u
+                set now to URL of t
+                if howTo is not "none" and (now starts with site or (now & "/") is site) then
+                  if howTo is not "switch" then
+                    try
+                      execute t javascript (item 4 of argv)
+                    end try
+                    set URL of t to u
+                  end if
                   activate
                   return "ok"
                 end if
-                if howTo is "here" then return "none"
-                repeat with w in windows
-                  set i to 0
-                  repeat with x in (get URL of tabs of w)
-                    set i to i + 1
-                    if (x as text) starts with site then
-                      if howTo is not "switch" then set URL of tab i of w to u
-                      set active tab index of w to i
-                      set index of w to 1
-                      activate
-                      return "ok"
-                    end if
+                if howTo is "any" or howTo is "switch" then
+                  repeat with w in windows
+                    set i to 0
+                    repeat with x in (get URL of tabs of w)
+                      set i to i + 1
+                      if (x as text) starts with site then
+                        if howTo is not "switch" then set URL of tab i of w to u
+                        set active tab index of w to i
+                        set index of w to 1
+                        activate
+                        return "ok"
+                      end if
+                    end repeat
                   end repeat
-                end repeat
+                end if
+                if now is "chrome://newtab/" or now is "about:blank" or now is "chrome://new-tab-page/" then
+                  set URL of t to u
+                else
+                  tell front window to make new tab with properties {URL:u}
+                end if
+                activate
               end tell
-              return "none"
+              return "ok"
             end run
-            """, [url.absoluteString, host, reuse.rawValue], timeout: 5)
+            """, [url.absoluteString, host, reuse.rawValue, url.fragment == nil ? "window.__aliceOld=1" : "0"], timeout: 5)      // the old page is marked, so it is never read as the new one
             try Task.checkCancellation()
             if r == "ok" { return }
         }
-        #if TESTCLI
-        print("WOULD OPEN", url); return
-        #endif
-        guard let c = NSWorkspace.shared.urlForApplication(withBundleIdentifier: chromeID) else { throw Failure("Chrome isn't installed.") }
+        guard let c = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Pages.app) else { throw Failure("Chrome isn't installed.") }
         let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = true
         _ = try await NSWorkspace.shared.open([url], withApplicationAt: c, configuration: cfg)
     }
@@ -121,11 +136,12 @@ enum Mac {
                         "gmail": "https://mail.google.com/mail/u/0/", "my email": "https://mail.google.com/mail/u/0/", "discord web": "https://discord.com/channels/@me",
                         "google": "https://www.google.com", "github": "https://github.com", "reddit": "https://www.reddit.com", "instagram": "https://www.instagram.com",
                         "facebook": "https://www.facebook.com", "claude": "https://claude.ai", "chatgpt": "https://chatgpt.com", "netflix": "https://www.netflix.com",
-                        "amazon": "https://www.amazon.com", "ebay": "https://www.ebay.com", "walmart": "https://www.walmart.com", "etsy": "https://www.etsy.com", "best buy": "https://www.bestbuy.com", "wikipedia": "https://en.wikipedia.org", "google maps": "https://maps.google.com", "google calendar": "https://calendar.google.com", "google drive": "https://drive.google.com"]
+                        "amazon": "https://www.amazon.com", "ebay": "https://www.ebay.com", "walmart": "https://www.walmart.com", "etsy": "https://www.etsy.com", "best buy": "https://www.bestbuy.com", "wikipedia": "https://en.wikipedia.org", "google maps": "https://maps.google.com", "google calendar": "https://calendar.google.com", "google drive": "https://drive.google.com",
+                        "airbnb": "https://www.airbnb.com", "vrbo": "https://www.vrbo.com", "booking": "https://www.booking.com", "expedia": "https://www.expedia.com", "kayak": "https://www.kayak.com", "tripadvisor": "https://www.tripadvisor.com", "google flights": "https://www.google.com/travel/flights", "skyscanner": "https://www.skyscanner.com", "delta": "https://www.delta.com", "united": "https://www.united.com", "american airlines": "https://www.aa.com", "southwest": "https://www.southwest.com", "jetblue": "https://www.jetblue.com", "marriott": "https://www.marriott.com", "hilton": "https://www.hilton.com", "uber": "https://m.uber.com", "lyft": "https://www.lyft.com", "turo": "https://turo.com", "zillow": "https://www.zillow.com", "redfin": "https://www.redfin.com", "apartments.com": "https://www.apartments.com", "realtor.com": "https://www.realtor.com", "yelp": "https://www.yelp.com", "opentable": "https://www.opentable.com", "resy": "https://resy.com", "doordash": "https://www.doordash.com", "uber eats": "https://www.ubereats.com", "grubhub": "https://www.grubhub.com", "instacart": "https://www.instacart.com", "ticketmaster": "https://www.ticketmaster.com", "stubhub": "https://www.stubhub.com", "seatgeek": "https://seatgeek.com", "eventbrite": "https://www.eventbrite.com", "target": "https://www.target.com", "costco": "https://www.costco.com", "home depot": "https://www.homedepot.com", "lowe's": "https://www.lowes.com", "ikea": "https://www.ikea.com/us/en/", "wayfair": "https://www.wayfair.com", "nike": "https://www.nike.com", "adidas": "https://www.adidas.com/us", "sephora": "https://www.sephora.com", "macy's": "https://www.macys.com", "aliexpress": "https://www.aliexpress.com", "temu": "https://www.temu.com", "shein": "https://us.shein.com", "facebook marketplace": "https://www.facebook.com/marketplace/", "craigslist": "https://www.craigslist.org", "linkedin": "https://www.linkedin.com", "indeed": "https://www.indeed.com", "tiktok": "https://www.tiktok.com", "pinterest": "https://www.pinterest.com", "twitch": "https://www.twitch.tv", "threads": "https://www.threads.com", "bluesky": "https://bsky.app", "hulu": "https://www.hulu.com", "disney plus": "https://www.disneyplus.com", "prime video": "https://www.amazon.com/gp/video/storefront", "hbo max": "https://www.hbomax.com", "peacock": "https://www.peacocktv.com", "paramount plus": "https://www.paramountplus.com", "youtube tv": "https://tv.youtube.com", "youtube music": "https://music.youtube.com", "spotify": "https://open.spotify.com", "apple music": "https://music.apple.com", "imdb": "https://www.imdb.com", "rotten tomatoes": "https://www.rottentomatoes.com", "espn": "https://www.espn.com", "nba": "https://www.nba.com", "nfl": "https://www.nfl.com", "cnn": "https://www.cnn.com", "new york times": "https://www.nytimes.com", "the verge": "https://www.theverge.com", "hacker news": "https://news.ycombinator.com", "product hunt": "https://www.producthunt.com", "medium": "https://medium.com", "substack": "https://substack.com", "quora": "https://www.quora.com", "stack overflow": "https://stackoverflow.com", "google docs": "https://docs.google.com/document/u/0/", "google sheets": "https://docs.google.com/spreadsheets/u/0/", "google slides": "https://docs.google.com/presentation/u/0/", "google meet": "https://meet.google.com", "google photos": "https://photos.google.com", "google translate": "https://translate.google.com", "google news": "https://news.google.com", "google trends": "https://trends.google.com", "outlook": "https://outlook.live.com/mail/", "yahoo": "https://www.yahoo.com", "notion": "https://www.notion.so", "canva": "https://www.canva.com", "figma": "https://www.figma.com", "trello": "https://trello.com", "dropbox": "https://www.dropbox.com/home", "paypal": "https://www.paypal.com", "venmo": "https://venmo.com", "robinhood": "https://robinhood.com", "coinbase": "https://www.coinbase.com", "polymarket": "https://polymarket.com", "tradingview": "https://www.tradingview.com", "coingecko": "https://www.coingecko.com", "coinmarketcap": "https://coinmarketcap.com", "dexscreener": "https://dexscreener.com", "gemini": "https://gemini.google.com", "perplexity": "https://www.perplexity.ai", "grok": "https://grok.com", "midjourney": "https://www.midjourney.com", "vercel": "https://vercel.com/dashboard", "railway": "https://railway.com/dashboard", "cloudflare": "https://dash.cloudflare.com", "shopify": "https://www.shopify.com", "etsy shop": "https://www.etsy.com/your/shops/me/dashboard"]
 
     /// Where a site's own search lives, so "search ..." opens the results directly.
     static let searches = ["amazon": "https://www.amazon.com/s?k=", "ebay": "https://www.ebay.com/sch/i.html?_nkw=", "walmart": "https://www.walmart.com/search?q=", "etsy": "https://www.etsy.com/search?q=", "best buy": "https://www.bestbuy.com/site/searchpage.jsp?st=",
-                           "reddit": "https://www.reddit.com/search/?q=", "wikipedia": "https://en.wikipedia.org/w/index.php?search=", "google maps": "https://www.google.com/maps/search/", "google": "https://www.google.com/search?q="]
+                           "reddit": "https://www.reddit.com/search/?q=", "wikipedia": "https://en.wikipedia.org/w/index.php?search=", "google maps": "https://www.google.com/maps/search/", "google": "https://www.google.com/search?q=", "booking": "https://www.booking.com/searchresults.html?ss=", "target": "https://www.target.com/s?searchTerm=", "ikea": "https://www.ikea.com/us/en/search/?q="]
     static func searchSite(_ url: String) -> String? { searches.first { url.hasPrefix($0.value) }?.key }
     static func search(_ site: String, _ q: String) -> String? { searches[site].map { $0 + (q.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "") } }
 

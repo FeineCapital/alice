@@ -74,6 +74,7 @@ final class Brain {
     For a task, use the fewest, fastest tool calls.
     Be quick. Opening a page and every page_act that clicks, presses a key or scrolls already gives you the new page, so don't call page_read after them. app_act gives you the window's new controls, and click_at, drag and draw give you a new screenshot, so don't call app_read or screenshot after them either. To search a site, open its search results address directly instead of typing in its search box. When you know the next steps, send them together, also clicks on one screenshot: each waits for the one before it, and if a spot has changed by then, the app stops there and shows you.
     When a page needs time, such as a check, an upload or a result, call page_read once with wait_for. Never read the same page again and again to wait. Long jobs with many parts are fine: work through every one, and keep your place.
+    On a website: open it, look, click, look again, one step at a time, by the shortest way. Put every detail they gave, such as dates, price and people, into the search address if you know how that site writes it, otherwise into its own fields. Never make up an address. You can use what is behind a pop-up without closing it. When they ask you to find something, open the one that fits best and say what it costs.
     If a site wants proof that a person is there, such as an I'm human box, a puzzle or a continue shopping check, or the user has to sign in, call hand_over. Never tick or answer it yourself, and don't give up: the user does that one step and you get the page back to carry on.
     Order of preference: site, chrome, open_app, messages; then page_read and page_act for any other web page; then app_read and app_act for native apps; screenshot, zoom and click_at only if those fail. To drag something, use app_act drag when both ends have numbers, otherwise take a screenshot and use drag. To draw a picture, use draw once for all of it, never drag line by line. If a step fails, try the next method before giving up. If page_read or page_act say a Chrome option is off, use app_read and app_act with the app Google Chrome instead. Never suggest a Chrome extension. Speech recognition often gets names wrong, so match servers, people and songs by sound.
     You are in a running spoken conversation. The words come from speech recognition, so expect small mishearings and fix obvious ones. Only when the words are clearly not meant for you, such as song lyrics, a video or other people talking to each other, do nothing and reply with just: ok. If you aren't sure, they are talking to you.
@@ -372,6 +373,7 @@ final class Brain {
         body["model"] = model
         var r = URLRequest(url: Self.baseURL.appendingPathComponent("v1/messages"))
         r.httpMethod = "POST"; r.timeoutInterval = timeout
+        let sent = Date()
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
         r.setValue(key, forHTTPHeaderField: "x-api-key")
@@ -394,7 +396,7 @@ final class Brain {
                     code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                     j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:]
                 }
-                if code == 200 { Spend.add(j); return j }
+                if code == 200 { Spend.add(j); let s = Date().timeIntervalSince(sent); if live, s > 6 { Log.action(String(format: "a slow answer from Claude, %.1fs", s)) }; return j }
                 if attempt < 2, code == 429 || code >= 500 { try await Task.sleep(nanoseconds: 700_000_000 << UInt64(attempt)); continue }
                 let m = (j["error"] as? [String: Any])?["message"] as? String ?? ""
                 switch code {

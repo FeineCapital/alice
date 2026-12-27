@@ -2,7 +2,7 @@
 if (!window.__alice) window.__alice = (() => {
   const J = {}, refs = [];
   const CTRL = 'a[href],button,input,textarea,select,summary,[contenteditable=""],[contenteditable=true],[contenteditable=plaintext-only],[role=button],[role=link],[role=tab],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox],[role=textbox],[role=searchbox],[onclick]';
-  const ALWAYS = /\b(send|repost|retweet|quote|publish|submit|delete|remove|discard|trash|erase|unsend|block|leave|pay|buy|purchase|order|checkout|check out|donate|transfer|withdraw|deposit|swap|trade|sell|bid|subscribe|confirm|approve|report spam|empty|deactivate|authorize)\b/i;
+  const ALWAYS = /\b(send|repost|retweet|quote|publish|submit|delete|remove|discard|trash|erase|unsend|block|leave|pay|buy|purchase|order|checkout|check out|donate|transfer|withdraw|deposit|swap|trade|sell|bid|subscribe|confirm|approve|report spam|empty|deactivate|authorize|complete (?:reservation|booking)|book now|request to book)\b/i;
   const IFDRAFT = /\b(post|reply|tweet|comment|share|forward|save|update|done|ok|yes|continue|next|create|add|invite)\b/i;
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const split = s => (s || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ');
@@ -111,29 +111,46 @@ if (!window.__alice) window.__alice = (() => {
     for (const d of document.querySelectorAll('[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]')) { const t = clean(d.innerText); if (shown(d) && t.length < 1500 && PERSON.test(t)) return words(t); }
     return '';
   };
+  /** Dialogs a person would see in front of the page. */
+  J.pops = () => {
+    const all = [...document.querySelectorAll('[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]')].filter(e => {
+      const r = e.getBoundingClientRect(); if (!visible(e) || r.width < 120 || r.height < 50 || r.bottom < 0 || r.top > innerHeight) return false;
+      const top = document.elementFromPoint(r.x + r.width / 2, (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2); return !!top && e.contains(top);
+    });
+    return all.filter(e => !all.some(o => o !== e && o.contains(e)));
+  };
+  const still = (quiet, most) => new Promise(res => { let t = setTimeout(end, quiet); const cap = setTimeout(end, most), mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(end, quiet); }); function end() { clearTimeout(t); clearTimeout(cap); mo.disconnect(); res(); } mo.observe(document, { subtree: true, childList: true }); });
   // Waits for the page to stop changing, briefly, then reads it.
   J.view = async full => {
     await J.wait(() => document.readyState !== 'loading', 6000);
-    await new Promise(res => { let t = setTimeout(end, 280); const cap = setTimeout(end, 1600), mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(end, 280); }); function end() { clearTimeout(t); clearTimeout(cap); mo.disconnect(); res(); } mo.observe(document, { subtree: true, childList: true }); });
+    await still(280, 1600);
+    // A page that is still only its frame gets a moment more
+    if (clean(document.body?.innerText).length < 200) { await J.wait(() => (document.body?.innerText || '').length > 400, 2500); await still(200, 700); }
     const h = J.human(); return h ? { human: h } : { ...J.read(full), view: 1 };
   };
   J.q = s => [...document.querySelectorAll(s)].find(visible);
 
   J.read = full => {
     refs.length = 0;
-    const out = [], H = innerHeight; let buf = '', size = 0;
+    const out = [], H = innerHeight, V = innerWidth, pops = J.pops(); let buf = '', size = 0, most = 9000, inside = null; const seen = new Set();
     const flush = () => { const t = clean(buf); buf = ''; if (t) { out.push(t.slice(0, 600)); size += t.length; } };
-    const near = e => { if (full) return true; const r = e.getBoundingClientRect(); return r.bottom > -100 && r.top < H * 1.5 || (r.height === 0 && r.width === 0); };
+    // Something without a height of its own can still hold what is on screen, such as a pop-up at the end of the page
+    const near = e => { if (full) return true; const r = e.getBoundingClientRect(); return r.height === 0 || r.width === 0 || r.bottom > -100 && r.top < H * 1.5 && r.right > 0 && r.left < V; };
+    // A page marked as hidden because a pop-up is open is still there to be read
+    const behind = e => { const r = e.getBoundingClientRect(); return r.width > V * .5 && r.height > H * .5; };
     const walk = n => {
-      if (size > 9000 || refs.length > 200) return;
+      if (size > most || refs.length > 220 || n !== inside && pops.includes(n)) return;
       if (n.nodeType === 3) { buf += n.data; return; }
       if (n.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|HEAD)$/i.test(n.tagName)) return;
       const contents = getComputedStyle(n).display === 'contents';
-      if (!contents && (n.getAttribute('aria-hidden') === 'true' && !n.matches(CTRL) || !(n.checkVisibility?.({ visibilityProperty: true }) ?? true) || !near(n))) return;
+      if (!contents && (n.getAttribute('aria-hidden') === 'true' && !n.matches(CTRL) && !behind(n) || !(n.checkVisibility?.({ visibilityProperty: true }) ?? true) || !near(n))) return;
       if (n.matches(CTRL)) {
+        if (n.tagName === 'A' && n.href) { if (seen.has(n.href) && !label(n) && !clean(n.innerText)) return; seen.add(n.href); }
         flush(); refs.push(n);
         const kind = n.isContentEditable || n.tagName === 'TEXTAREA' ? 'textbox' : n.getAttribute('role') || { A: 'link', BUTTON: 'button', SELECT: 'select', INPUT: n.type || 'input' }[n.tagName] || 'control';
-        let s = `[${refs.length}] ${kind} ${label(n)}`;
+        const name = label(n); let s = `[${refs.length}] ${kind} ${name}`;
+        // What a card says besides its name, such as the price
+        if (n.hasAttribute('aria-label') || n.hasAttribute('aria-labelledby')) { const has = name.toLowerCase(), more = clean(n.innerText).split(' ').filter(w => !has.includes(w.toLowerCase())); if (more.length > 1) s += ' | ' + more.join(' ').slice(0, 130); }
         if (editable(n)) s += secret(n) ? ' (off limits)' : ` = "${value(n).slice(0, 200)}"`;
         if (n.tagName === 'SELECT') s += ` = "${n.selectedOptions[0]?.text || ''}"`;
         if (n.checked || n.getAttribute('aria-checked') === 'true' || n.getAttribute('aria-pressed') === 'true' || n.getAttribute('aria-selected') === 'true') s += ' (on)';
@@ -145,7 +162,9 @@ if (!window.__alice) window.__alice = (() => {
       if (n.tagName === 'SLOT') for (const c of n.assignedNodes()) walk(c);
       if (block) flush();
     };
-    walk(document.body); flush();
+    for (const p of pops) { out.push('A pop-up is open in front of the page:'); inside = p; most = size + 2600; walk(p); flush(); }
+    if (pops.length) out.push('The page behind it:');
+    inside = null; most = size + 9000; walk(document.body); flush();
     return { text: `${document.title} | ${location.href}\n${out.join('\n')}` };
   };
 
@@ -156,6 +175,7 @@ if (!window.__alice) window.__alice = (() => {
     const then = { cmd: 'page.act', args: a };
     if (a.action === 'click') {
       if (J.risk(el)) { const g = J.gate(el, '', then, a.approved); if (g) return g; }
+      const link = el.closest('a[target]'); if (link) link.target = '_self';      // one tab
       J.fire(el);
     } else if (a.action === 'type') {
       if (!editable(el)) throw Error('That is not a text field.');

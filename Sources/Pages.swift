@@ -186,7 +186,18 @@ final class Pages {
     /// Waits for a page that was just opened to be the one in front, then reads it.
     func arrived(_ u: URL) async throws -> [String: Any] {
         for _ in 0..<20 { if let t = try? await active(), t.host == u.host || t.host.hasSuffix("." + (u.host ?? "-")) { break }; try await Task.sleep(nanoseconds: 125_000_000) }
-        return try await view(try await active(), false)
+        let t = try await active()
+        // In a tab that was used again, the page before this one can still be there for a moment
+        _ = try? await script(Self.locate + """
+
+        repeat 120 times
+          try
+            if (execute t javascript "(window.__aliceOld||location.href==='about:blank')?'':'y'") is "y" then return ""
+          end try
+          delay 0.05
+        end repeat
+        """, [t.id], timeout: 8)
+        return try await view(t, false)
     }
 
     // MARK: site actions
@@ -239,7 +250,9 @@ final class Pages {
             if r["human"] != nil { r["tab"] = t!.id; return r }
             // Anything that can change the page comes back with the new page, so nobody has to ask again
             if r["confirm"] != nil || (a["action"] as? String == "type" && a["enter"] as? Bool != true) { return r }
-            try await Task.sleep(nanoseconds: 150_000_000)
+            try await Task.sleep(nanoseconds: 120_000_000)
+            // Some sites open what was clicked in a new tab. That is where the work goes on.
+            if a["action"] as? String == "click", a["tab"] == nil, let n = try? await active(), n.id != t!.id { t = n }
             var v = try await view(t!, false)
             if let s = v["text"] as? String { v["text"] = "Done. The page now:\n" + s }
             return v

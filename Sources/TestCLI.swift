@@ -395,13 +395,16 @@ import AppKit
             c.setup()
             Task {
                 try? await Task.sleep(nanoseconds: UInt64((Double(env["DELAY"] ?? "") ?? 0.3) * 1e9))
-                var i = 1
+                var i = 1, last = ""
                 while i + 1 < a.count {
                     let s = Date()
-                    do { let j = try JSONSerialization.jsonObject(with: Data(a[i + 1].utf8)) as! [String: Any]; let r = try await c.tools.run(a[i], j, reads: env["READS"] != nil)
+                    // "ref":"link Apartment in" picks the number from what was just read, as Claude would
+                    do { var j = try JSONSerialization.jsonObject(with: Data(a[i + 1].utf8)) as! [String: Any]
+                        if let want = j["ref"] as? String { let l = last.components(separatedBy: "\n").first { $0.range(of: "^\\[\\d+\\] (\(want))", options: .regularExpression) != nil } ?? "[0]"; print("PICKED", l); j["ref"] = Int(l.dropFirst().prefix { $0.isNumber }) ?? 0 }
+                        let r = try await c.tools.run(a[i], j, reads: env["READS"] != nil)
                         if let p = (r as? [[String: Any]])?.first(where: { $0["type"] as? String == "image" })?["source"] as? [String: Any], let d = (p["data"] as? String).flatMap({ Data(base64Encoded: $0) }) {
                             let im = NSBitmapImageRep(data: d)!; print("RESULT picture", im.pixelsWide, "x", im.pixelsHigh, d.count / 1024, "KB"); if let o = env["OUT"] { try d.write(to: URL(fileURLWithPath: o + "-\(a[i]).jpg")) }
-                        } else { print("RESULT", r) } } catch { print("ERROR", error.localizedDescription) }
+                        } else { print("RESULT", r); last = r as? String ?? last } } catch { print("ERROR", error.localizedDescription) }
                     print(String(format: "  %.2fs", Date().timeIntervalSince(s))); i += 2
                 }
                 exit(0)

@@ -420,13 +420,15 @@ final class Tools {
         try await use(all[i]); ui.pill.say(all[i].name); return "Now using the \(all[i].name) profile."
     }
 
+    /// Sites she opened. She stays in their tab.
+    private var mine = Set<String>()
     private func chrome(_ action: String, _ target: String, _ reads: Bool) async throws -> Any {
         if action == "profile" { return try await profile(target) }
         try await readyChrome()
         if action == "open" {
             guard let u = Mac.webURL(target), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { throw Failure("That isn't a web address.") }
-            let home = Mac.sites[target.lowercased()] != nil, stay = Mac.staysInTab(u)
-            try await Mac.chromeOpen(u, reuse: home ? .switch : stay ? .here : .none)
+            let host = u.host ?? "", home = Mac.sites[target.lowercased()] != nil
+            try await Mac.chromeOpen(u, reuse: home ? .switch : mine.contains(host) || Mac.staysInTab(u) ? .here : .none); mine.insert(host)
             guard reads, await pages.ready(), let r = try? await pages.arrived(u) else { return "Opened." }
             try Task.checkCancellation()
             if let h = r["human"] as? String { return try await person(h, tab: r["tab"]) }
