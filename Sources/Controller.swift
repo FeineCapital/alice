@@ -696,6 +696,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             // What they said meanwhile is simply part of it
             if let c = current?.text, c != j.text, j.fast == nil { prompt = c + j.note }
             asked = true
+            // What goes along here is listed on the privacy page (docs/privacy.html), the front page and in the README. Anything new has to be added there too.
             let t = try await brain.run(prompt, context: "\(df.string(from: Date())), front app: \(front)\(where_)\(quiet)\(Answers.home.map { ", user's city: \($0.label)" } ?? "")\(site.map { ", current site: \($0)" } ?? ""), screen access: \(AX.canSee ? "on" : "off"), bypass permissions: \(autoSend ? "on" : "off")", sees: sees, tools: tools, checkpoint: checkpoint, heardOut: heardOut)
             let all = current?.text ?? j.text      // with what was added on the way
             if let t { Log.debug("answer: \(t)"); answeredAt = Date(); question = t.hasSuffix("?") ? t : nil; asks = (asks + [question != nil]).suffix(6) }

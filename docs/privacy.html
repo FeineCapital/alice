@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Alice Privacy: What She Keeps and What She Sends</title>
+<meta name="description" content="What Alice, the voice assistant for Mac, keeps on your Mac, what she sends, and who gets it. No account, no ads, no tracking.">
+<meta name="robots" content="max-image-preview:large">
+<meta name="theme-color" content="#262624">
+<link rel="icon" href="img/icon-96.png" sizes="96x96" type="image/png">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="canonical" href="https://feinecapital.github.io/alice/privacy.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Alice">
+<meta property="og:title" content="Alice Privacy: What She Keeps and What She Sends">
+<meta property="og:description" content="What Alice, the voice assistant for Mac, keeps on your Mac, what she sends, and who gets it. No account, no ads, no tracking.">
+<meta property="og:url" content="https://feinecapital.github.io/alice/privacy.html">
+<meta property="og:image" content="https://feinecapital.github.io/alice/img/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Alice, a voice assistant for Mac">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<nav aria-label="Main">
+  <a href="./" aria-label="Alice, start page"><img src="img/logo-for-dark.svg" alt="Alice" width="118" height="40"></a>
+  <div><a class="hide" href="./#tasks">What she does</a><a class="hide" href="./#how">How it works</a><a class="hide" href="./#who">Who it’s for</a><a class="hide" href="./#memory">Memory</a><a class="hide" href="./#safe">Safety</a><a class="hide" href="./#compare">Compare</a><a class="hide" href="./#questions">Questions</a><a href="https://github.com/FeineCapital/alice">GitHub</a></div>
+</nav>
+
+<main class="read">
+<h1>Privacy</h1>
+<p class="lead">No account, no ads, no tracking. This is everything Alice keeps, everything she sends, and who gets it.</p>
+<p class="fine soft">Last changed <time datetime="2026-12-27">December 27, 2026</time></p>
+
+<h2>Stays on your Mac</h2>
+<ul>
+  <li><b>Your voice.</b> Your Mac turns it into text by itself, so the sound never leaves it.</li>
+  <li><b>Your Claude key,</b> in Keychain. It only goes to Anthropic, to use Claude.</li>
+  <li><b>Her notes about you</b> and what you asked her to remember. Claude gets them along with your requests. She leaves out passwords, codes and card numbers.</li>
+  <li><b>Your settings and timers,</b> her log of what she did, and her reports of what went wrong.</li>
+</ul>
+
+<h2>Leaves your Mac</h2>
+<dl>
+  <div><dt>To Claude, by Anthropic</dt><dd>
+    <p>What you said, as text, when it takes some thought or may be worth remembering. With it go the date, your city if you’ve told her, the app and page in front, the names of up to eight other sites you have open, and her notes about you.</p>
+    <p>When you give her a task or ask about your screen, she also sends the text of the page or window in front, and a picture of the screen if Screen Recording is on. Never while a password app is in front.</p>
+    <p>A camera picture, only if you ask her to look at you.</p>
+    <p>All of it goes out with your own key, so Anthropic’s <a href="https://www.anthropic.com/legal/commercial-terms">terms</a> and <a href="https://www.anthropic.com/legal/privacy">privacy policy</a> apply.</p></dd></div>
+  <div><dt>To YouTube</dt><dd>The song or video you ask her to play, so she can find it. This look-up doesn’t use your account.</dd></div>
+  <div><dt>To Open-Meteo</dt><dd>The city, when you ask about the weather.</dd></div>
+  <div><dt>To GitHub</dt><dd>A check for a new version, when she starts and every six hours.</dd></div>
+  <div><dt>To Alice’s developer</dt><dd>
+    <p>A bug report, only when you press Send. You see all of it first: what you wrote, your name if you add it, your versions of Alice and macOS, and her last few steps. What you said to her goes along only if you switch that on.</p>
+    <p>A small server at Railway passes it on to the developer’s Discord and doesn’t keep it.</p></dd></div>
+  <div><dt>To the sites you use</dt><dd>She works in your own Chrome, with your own accounts. A site sees what it would see if you had clicked there yourself.</dd></div>
+</dl>
+<p>Like with any connection, each of them also sees your internet address.</p>
+
+<h2>This website</h2>
+<p>No cookies, no visitor counter, no forms. If you switch the snow on or off, your browser remembers that, and only your browser.</p>
+<p>GitHub hosts this site and the headline font comes from Google. Both see your internet address and which browser you use when a page loads. This is what <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a> and <a href="https://fonts.google.com/faq#privacy">Google</a> say about it.</p>
+
+<h2>See it or delete it</h2>
+<ul>
+  <li>Open Alice from the menu bar to see what she remembers and take out single notes. Or say “forget everything”.</li>
+  <li>To remove all of it, drag Alice to the Trash and delete her folders in your Library: Application Support/Alice and Logs/Alice. Her settings are in Preferences, in app.alice.mac.plist.</li>
+  <li>You can delete your Claude key on <a href="https://platform.claude.com/settings/keys">Claude’s developer site</a>. Then it stops working everywhere.</li>
+  <li>If you want a bug report deleted, send another one that says so.</li>
+</ul>
+
+<h2>Changes and questions</h2>
+<p>When this page changes, so does the date at the top. Older versions stay visible on <a href="https://github.com/FeineCapital/alice">GitHub</a>.</p>
+<p>Alice is made by FeineCapital. You can <a href="https://github.com/FeineCapital/alice/issues">ask on GitHub</a>, where everyone can read along. For something only the developer should see, use Report a bug in Alice.</p>
+</main>
+
+<footer><div class="in"><p>Alice is an independent project. It is not made or endorsed by Anthropic, OpenAI, Apple or Google.</p><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/FeineCapital/alice/blob/main/LICENSE">License</a><a href="https://github.com/FeineCapital/alice">GitHub</a><a href="https://github.com/FeineCapital/alice/issues">Report a problem</a></span></div></footer>
+</body>
+</html>
