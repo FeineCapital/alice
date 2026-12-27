@@ -37,7 +37,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// What she already started on after a short breath, before the sentence was over.
     private var early: (id: Int, text: String, tries: Int) = (-2, "", 0), latest = ""
     /// More words came in than she has started on.
-    private var stillTalking: Bool { speaking && (goesOn || early.id == utterance && early.text != latest) && Date().timeIntervalSince(spokeAt) < 4 }
+    private var stillTalking: Bool { speaking && (goesOn || early.id == utterance && early.text != latest && early.text != Live.before(latest)) && Date().timeIntervalSince(spokeAt) < 4 }
     /// Typing along with what is being said.
     private var typist: Typist?, typedAt = Date.distantPast
     private func begins(_ id: Int) {
@@ -53,7 +53,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// She opens things and looks things up while the user is still talking. Anything that can't be undone waits until it is clear that they are done.
     func sure(_ tool: String, _ a: [String: Any]) async throws {
         let opens = tool == "open_app" || tool == "chrome" && ["open", "switch", "new"].contains(a["action"] as? String ?? "open")
-        guard current?.fast == nil, !did, !opens, a["action"] as? String != "scroll", Status.acts(tool, a) || ["timer", "volume", "remember", "forget", "ask_user"].contains(tool) else { return }
+        // On a web page she just goes on. What can't be undone there waits in Tools.ext, before it is pressed.
+        guard current?.fast == nil, !did, !opens, tool != "page_act", Status.acts(tool, a) || ["timer", "volume", "remember", "forget", "ask_user"].contains(tool) else { return }
         while stillTalking || speaking && early.id == utterance && Date().timeIntervalSince(spokeAt) < 4 { try await Task.sleep(nanoseconds: 40_000_000) }
         try Task.checkCancellation(); did = true
     }
@@ -418,7 +419,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let calls = live.feed(text, stable: stable, settled: settled)
         if live.dictation != nil { if !calls.isEmpty { run(calls, sentence: text) }; along(id, text, settled: stable, final: false); return }
         if stable, !settled, calls.isEmpty, let g = live.guess(text) { tools.headStart(g) }
-        if calls.isEmpty { if settled { startEarly(id, text) }; return }
+        if calls.isEmpty {
+            // Whatever is clear so far starts now, while they go on talking
+            if let part = Live.before(text) { if settled || Live.opens(part) { startEarly(id, part) } }
+            else if settled || stable && Live.opens(text) { startEarly(id, text) }
+            return
+        }
         Log.debug("live \"\(text)\"")
         run(calls, sentence: text)
     }
@@ -544,7 +550,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if typist != nil { going(utterance, text, stable: true, settled: true, final: true); if typist != nil { return } }
-        if early.id == utterance, early.text == text { return }     // already on it
+        if early.id == utterance, early.text == text || early.text == Live.before(text) { return }     // already on it
         if utterance == -1 { replaces = task != nil }
         run(live.feed(text, final: true), sentence: text)
         if live.dictation != nil { along(utterance, text, settled: true, final: true); return }
@@ -686,7 +692,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let all = current?.text ?? j.text      // with what was added on the way
             if let t { Log.debug("answer: \(t)"); answeredAt = Date(); question = t.hasSuffix("?") ? t : nil; asks = (asks + [question != nil]).suffix(6) }
             if j.fast == nil {
-                brain.heard(all, t)
+                brain.heard(all, t); if let d = brain.did.first { Names.learn(all, d.tool, d.input) }
                 // Silence without doing anything means it wasn't meant for her, so there is nothing to note either
                 if !brain.did.contains(where: { $0.tool == "forget" }), t != nil || !brain.did.isEmpty { Notes.heard(all, after: answers); noteSoon() }
             }
@@ -782,7 +788,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Before a job ends: they may be in the middle of saying more.
-    private func heardOut() async throws {
+    func heardOut() async throws {
         while speaking, Date().timeIntervalSince(spokeAt) < 4 { try await Task.sleep(nanoseconds: 40_000_000) }
         try Task.checkCancellation()
     }

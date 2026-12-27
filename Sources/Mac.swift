@@ -84,6 +84,10 @@ enum Mac {
                 if (count of windows) is 0 then return "none"
                 set t to active tab of front window
                 set now to URL of t
+                if howTo is "here" and (now is u or now is (u & "/") or (now & "/") is u) then
+                  activate
+                  return "had"
+                end if
                 if howTo is not "none" and (now starts with site or (now & "/") is site) then
                   if howTo is not "switch" then
                     try

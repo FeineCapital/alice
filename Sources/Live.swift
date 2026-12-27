@@ -222,6 +222,16 @@ struct Live {
         return open.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil
     }
 
+    /// "Open up Airbnb and": more is coming, but what stands before the "and" is clear, so it can begin. Nil when there is no such end.
+    static func before(_ s: String) -> String? {
+        var w = s.split(separator: " ").map(String.init), n = w.count
+        while let l = w.last, joiners.contains(plain(l)) || ["so", "um", "uh", "uhm", "umm", "er"].contains(plain(l)) { w.removeLast() }
+        n -= w.count; let t = w.joined(separator: " ")
+        return n > 0 && w.count > 1 && !dangling(t) ? t : nil
+    }
+    /// Going somewhere can start at once. It is easily changed if the rest turns out different.
+    static func opens(_ s: String) -> Bool { key(s).range(of: "^(?:(?:hey|alice|ok|okay|so|now|please|can you|could you|i want you to|go ahead and|alright|yo) )*(?:open|open up|go to|go on|go onto|pull up|bring up|take me to|get on|hop on|launch) \\w{3,}", options: .regularExpression) != nil }
+
     /// "Search on YouTube", and then a breath: what to search for is still coming.
     static func waits(_ s: String) -> Bool { key(s).range(of: "^(?:.* )?(?:search|look up|find)(?: up)?(?: for)?(?: me)?(?: (?:on|in) \\w+)?(?: for)?$|^(?:.* )?(?:play|put on)(?: me)? (?:on|in) \\w+$", options: .regularExpression) != nil }
     /// Short things that are whole as they are, such as yes, send it or stop.

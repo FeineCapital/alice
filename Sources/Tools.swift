@@ -305,6 +305,7 @@ final class Tools {
         var r = try await pages.call(cmd, args)
         var approved = false
         if let c = r["confirm"] as? [String: Any], let then = c["then"] as? [String: Any], let next = then["cmd"] as? String {
+            try await ui.heardOut()      // never while they are still talking
             let to = c["to"] as? String ?? "", text = c["text"] as? String ?? "", verb = c["verb"] as? String ?? "Send"
             // Nothing written goes out here, it can be undone, and they said it themselves
             if text.isEmpty, Safety.askedFor(verb, said: ui.said) { Log.action("asked for: \(verb)") }

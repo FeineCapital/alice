@@ -245,7 +245,9 @@ enum Habits {
     static func ran(_ said: String) { last = (key(said), Date()) }
     /// "No, not that" right after one ran: it is forgotten, and Claude gets the next try.
     static func doubt(_ said: String) {
-        guard let l = last, Date().timeIntervalSince(l.at) < 25, key(said).range(of: "^(?:no|nope|not that|wrong|that's not|that's wrong|i meant|i mean|i said|not what)\\b", options: .regularExpression) != nil else { return }
+        guard key(said).range(of: "^(?:no|nope|not that|wrong|that's not|that's wrong|i meant|i mean|i said|not what)\\b", options: .regularExpression) != nil else { return }
+        Names.doubt()
+        guard let l = last, Date().timeIntervalSince(l.at) < 25 else { return }
         var a = all; a[l.key] = nil; all = a; last = nil
     }
 }

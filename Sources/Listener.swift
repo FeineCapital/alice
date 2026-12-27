@@ -181,7 +181,7 @@ final class Listener {
         r.shouldReportPartialResults = true
         r.requiresOnDeviceRecognition = true
         r.addsPunctuation = false
-        r.contextualStrings = ["Alice", "Claude", "ChatGPT", "SoundCloud", "YouTube", "Gmail", "Discord", "iMessage", "Chrome", "tab", "send", "cancel", "my likes"] + Names.servers.prefix(60)
+        r.contextualStrings = ["Alice", "Claude", "ChatGPT", "SoundCloud", "YouTube", "Gmail", "Discord", "iMessage", "Chrome", "tab", "send", "cancel", "my likes"] + Names.spoken + Names.servers.prefix(30)
         req = r; committed = ""; partial = ""; stage = 0
         began = Date(); lastChange = began; lastLoud = began
         gen += 1

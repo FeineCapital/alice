@@ -175,6 +175,7 @@ enum Fast {
             if Mac.sites[t] != nil { return ("chrome", ["action": "open", "target": t]) }
             if t.range(of: "^[a-z0-9-]+(\\.[a-z0-9-]+)*\\.(com|org|net|io|ai|co|dev|gov|edu|app|gg|tv|me|xyz)$", options: .regularExpression) != nil { return ("chrome", ["action": "open", "target": t]) }
             if app(t) { return ("open_app", ["name": t]) }
+            if let n = Names.site(t) { return ("chrome", ["action": "open", "target": n]) }
         }
         if let g = m("(?:quit|close|exit) (.+)"), g[0] != "alice", app(g[0]) { return ("quit_app", ["name": g[0]]) }
         return Quick.match(s)
