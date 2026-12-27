@@ -206,7 +206,7 @@ import AppKit
             for t in asks { ok(Fast.match(t) == nil, "memory first: \(t) | \(facts[0])") }
             for t in fine { ok(Fast.match(t) != nil, "still instant: \(t) | \(facts[0])") }
         }
-        rule(["When I tell you to check my calendar, only check my Google calendar"], ["open my calendar", "open up my calendar", "pull up the calendar", "open calendar", "go to my calendar"], ["open YouTube", "open Notes", "turn it up", "set a timer for ten minutes", "what's the weather"])
+        rule(["When I tell you to check my calendar, only check my Google calendar"], ["check my calendar", "what's on my calendar"], ["open my calendar", "open YouTube", "open Notes", "turn it up", "set a timer for ten minutes", "what's the weather"])
         rule(["If I say open notes, that means Notion, not Apple Notes"], ["open my notes", "open notes"], ["open my calendar", "open Discord", "mute"])
         rule(["My music is on SoundCloud, never YouTube"], ["open my music", "play some drake on youtube"], ["open my calendar", "volume 40"])
         rule(["Always open sites in my work profile"], ["open YouTube", "go on twitter and open gmail"], ["turn it down", "pause", "set a timer for five minutes"])
@@ -215,7 +215,7 @@ import AppKit
         rule(["My dog is Rex"], [], ["open YouTube", "open my calendar", "next song", "what time is it"])
         Memory.facts = ["When I tell you to check my calendar, only check my Google calendar"]
         Memory.learn("Open my calendar.", "chrome", ["action": "open", "target": "https://calendar.google.com"])
-        f("open my calendar", "chrome open https://calendar.google.com"); f("open calendar", "claude"); live("open my calendar and play some lofi", 1, "play some lofi")
+        for t in ["open my calendar", "open up my calendar", "pull up the calendar", "open calendar", "go to my calendar"] { f(t, "chrome open google calendar") }; live("open my calendar and play some lofi", 1, "play some lofi")
         Memory.learn("message the calendar group hi", "site", ["site": "discord", "action": "send", "text": "hi"]); f("message the calendar group hi", "claude")
         try? Memory.add("My calendar is in Outlook now"); f("open my calendar", "claude")
         Memory.facts = []; f("open my calendar", "open_app calendar"); try? Memory.add("Remember: when I say home, I mean Google Home"); ok(Memory.facts == ["When I say home, I mean Google Home"], "saved cleanly: \(Memory.facts)"); Memory.facts = keep

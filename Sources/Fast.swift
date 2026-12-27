@@ -23,6 +23,7 @@ enum Fast {
         s = s.replacingOccurrences(of: "^(?:(?:hey|alice|please|can you|could you)(?: *, *| +))+", with: "", options: .regularExpression)
         for p in [" please", " for me", " real quick", " right now"] where s.hasSuffix(p) { s = String(s.dropLast(p.count)) }
         s = s.replacingOccurrences(of: "\\byou tube\\b", with: "youtube", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\\bair ?(?:bnb|b ?(?:n|and|&|'?n'?) ?b|b and be|bee and bee)\\b", with: "airbnb", options: .regularExpression)
         func g0(_ p: String) -> Bool { s.range(of: p, options: .regularExpression) != nil }
         func app(_ n: String) -> Bool { Mac.findApp(n, exact: exact) != nil }
         func m(_ p: String) -> [String]? {

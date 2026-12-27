@@ -94,6 +94,18 @@ if (!window.__alice) window.__alice = (() => {
     }
   };
 
+  /** The same, letter by letter, so it can be watched. Half a second at most, however long the text is. */
+  const typeOut = async (el, text) => {
+    if (!secret(el) && !card(text) && !el.isContentEditable && !calmly && !document.hidden && text) {
+      el.focus();
+      const set = Object.getOwnPropertyDescriptor(el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set, step = Math.ceil(text.length / 20);
+      for (let i = step; i < text.length && el.isConnected; i += step) { set.call(el, text.slice(0, i)); el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text.slice(i - step, i) })); await sleep(26); }
+      // Some fields are swapped for a new one as soon as something is typed
+      if (!el.isConnected && editable(document.activeElement) && !document.activeElement.isContentEditable) el = document.activeElement;
+    }
+    J.fill(el, text); return el;
+  };
+
   J.wait = (fn, ms = 8000) => new Promise(res => {
     let r = fn(); if (r) return res(r);
     let t; const check = () => { r = fn(); if (r) { done(r); } }, done = v => { mo.disconnect(); clearInterval(iv); clearTimeout(t); res(v); };
@@ -205,11 +217,20 @@ if (!window.__alice) window.__alice = (() => {
   J.rest = () => { turn++; if (home != null && Math.abs(scrollY - home) > 4) scrollTo({ top: home, behavior: calmly ? 'instant' : 'smooth' }); home = null; if (ptr) ptr.style.opacity = 0; };
   for (const k of ['wheel', 'pointerdown', 'keydown', 'touchmove']) addEventListener(k, e => { if (e.isTrusted) { turn++; touched++; home = null; } }, { capture: true, passive: true });
 
+  /** A page that just opened: the pointer goes to the place where one would start, while Claude thinks. */
+  J.ready = () => {
+    if (calmly || acting || document.hidden || J.pops().length) return;
+    const at = e => { const r = e.getBoundingClientRect(); return visible(e) && r.width > 60 && r.height > 16 && r.top > 0 && r.bottom < innerHeight * .8 && r.left >= 0 && r.right <= innerWidth; };
+    const e = [...document.querySelectorAll('input,textarea,button,[role=button],[role=combobox],[role=searchbox]')].filter(at).find(e => isSearch(e) || /^(where|search|destination|location|from|going to|city|address|find)\b/i.test(label(e)));
+    if (!e) return; const id = ++turn, r = e.getBoundingClientRect(); sleep(150).then(() => { if (id === turn && !acting) go(r.x + Math.min(r.width / 2, 130), r.y + r.height / 2, 520); });
+  };
+  let leaving = false; addEventListener('beforeunload', () => { leaving = true; setTimeout(() => { leaving = false; }, 2500); });
+
   // MARK: finding things by what they are called, or by their place in the list
   const plain = s => clean(s).toLowerCase().replace(/[^\p{L}\p{N}$ ]+/gu, ' ').replace(/ +/g, ' ').trim();
   J.find = (name, field) => {
     const want = plain(name); if (!want) return null;
-    const pops = J.pops(), up = e => pops.some(p => p.contains(e));
+    const pops = [...J.pops(), ...[...document.querySelectorAll('[role=listbox],[role=menu]')].filter(visible)], up = e => pops.some(p => p.contains(e));
     let all = [...document.querySelectorAll(CTRL)].filter(e => visible(e) && !e.disabled && (!field || editable(e))).map(e => ({ e, t: plain(label(e) || e.innerText) }));
     if (pops.length) all = [...all.filter(x => up(x.e)), ...all.filter(x => !up(x.e))];
     const some = all.filter(x => ` ${x.t} `.includes(` ${want} `)), first = some[0]?.e;
@@ -218,7 +239,7 @@ if (!window.__alice) window.__alice = (() => {
   /** The number of the control with that name. It may still be on its way, so it waits a moment. */
   J.has = async (name, field, from) => {
     if (from && !refs.length) base = from;
-    for (let i = 0; i < 10; i++) { const e = J.find(name, field); if (e) return num(e); await sleep(200); }
+    for (let i = 0; i < 14; i++) { const e = !leaving && J.find(name, field); if (e) return num(e); await sleep(150); }
     return null;
   };
   /** The main list on a page, such as homes, products or articles. Empty when it isn't clear which list that is. */
@@ -280,7 +301,7 @@ if (!window.__alice) window.__alice = (() => {
   J.act = async a => { turn++; touched++; acting = true; try { return await act(a); } finally { acting = false; } };
   const act = async a => {
     const h = J.human(); if (h) return { human: h };
-    const el = a.ref ? refs[a.ref - base - 1] : a.nth ? J.nth(a.nth) : document.activeElement;
+    let el = a.ref ? refs[a.ref - base - 1] : a.nth ? J.nth(a.nth) : document.activeElement;
     if (a.ref && !el?.isConnected) throw Error(`Control [${a.ref}] isn't on this page anymore. Use the numbers of the page as it is now.`);
     if (a.nth && !el) throw Error('It is not clear which list they mean.');
     const then = { cmd: 'page.act', args: a };
@@ -291,7 +312,8 @@ if (!window.__alice) window.__alice = (() => {
     } else if (a.action === 'type') {
       if (!editable(el)) throw Error('That is not a text field.');
       await aim(el);
-      J.fill(el, a.text || '');
+      if (!isSearch(el)) J.fire(el, true);      // a click opens what belongs to the field, such as places to choose from
+      el = await typeOut(el, a.text || '');
       if (a.enter) return act({ action: 'key', text: 'Enter', ref: num(el) });
     } else if (a.action === 'key') {
       const k = { enter: 'Enter', escape: 'Escape', esc: 'Escape', tab: 'Tab', arrowup: 'ArrowUp', arrowdown: 'ArrowDown', pageup: 'PageUp', pagedown: 'PageDown' }[(a.text || '').toLowerCase()];

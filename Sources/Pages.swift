@@ -211,6 +211,8 @@ final class Pages {
         guard on, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.app else { return }
         strolling = true; Task { if let t = try? await active(), strolling { _ = try? await page(t, "stroll", secs: 2) } }
     }
+    /// A site she just opened: the pointer is already on its way to the search field.
+    func begin() { if on { Task { if let t = try? await active() { _ = try? await page(t, "ready", secs: 2) } } } }
     func rest() {
         guard strolling else { return }
         strolling = false; Task { if let t = try? await active() { _ = try? await page(t, "rest", secs: 2) } }

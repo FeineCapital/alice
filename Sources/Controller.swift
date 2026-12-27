@@ -439,6 +439,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func hand(_ l: Live, _ text: String, again: Bool) {
         if joins(text) { return }
         var note = ""
+        // "Find me a home in Virginia on Airbnb": the site opens now, and Claude goes on from there
+        if !again, l.done.isEmpty, let site = Self.named(text) { run([("chrome", ["action": "open", "target": site])], sentence: text); note += "\n(\(site) was just opened for this.)" }
         if !l.done.isEmpty { note += "\n(The whole sentence was: \"\(text)\". Already done: \(l.done.joined(separator: "; ")). Do only the rest.)" }
         if again {
             note += Self.joined
@@ -448,6 +450,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         submit(Job(text: l.rest, fast: nil, note: note), sentence: text)
     }
 
+    private static let on = try! NSRegularExpression(pattern: "\\b(?:on|onto|to|at|in|through|using|from) (?:the )?(\(Mac.sites.keys.filter { $0.count > 2 && !["google", "home", "claude", "discord", "chatgpt", "gemini", "grok", "medium"].contains($0) }.sorted { $0.count > $1.count }.map(NSRegularExpression.escapedPattern).joined(separator: "|")))\\b", options: .caseInsensitive)
+    /// The one site a task is about, when it isn't the page in front already.
+    static func named(_ text: String) -> String? {
+        let t = text.replacingOccurrences(of: "\\bair ?(?:bnb|b ?(?:n|and|&) ?b)\\b", with: "airbnb", options: [.regularExpression, .caseInsensitive])
+        guard Brain.isTask(t), !t.hasSuffix("?") else { return nil }
+        let hits = Set(on.matches(in: t, range: NSRange(t.startIndex..., in: t)).compactMap { Range($0.range(at: 1), in: t).map { t[$0].lowercased() } })
+        guard hits.count == 1, let s = hits.first, let h = Mac.sites[s].flatMap({ URL(string: $0)?.host }), h != Fast.here else { return nil }
+        return s
+    }
     /// "No, not that one", "wait": that stops her at once, so it doesn't join.
     private static let turnsBack = "^(?:oh |um |uh )?(?:no|nope|don['\u{2019}]?t|do not|wait|hold on|actually|cancel|never ?mind|stop|scratch that|not|instead|i mean|i meant)\\b"
     /// The sentences that make up the job she is on.
@@ -670,6 +681,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let quiet = asks.suffix(3).contains(true) ? ", don't ask anything back this time" : ""
             let df = DateFormatter(); df.dateFormat = "EEE MMM d yyyy h:mm a"
             defer { tools.pages.rest() }
+            if place != nil, Date().timeIntervalSince(tools.opened) < 9 { tools.pages.begin() }
             let t = try await brain.run(prompt, context: "\(df.string(from: Date())), front app: \(front)\(where_)\(quiet)\(Answers.home.map { ", user's city: \($0.label)" } ?? "")\(site.map { ", current site: \($0)" } ?? ""), screen access: \(AX.canSee ? "on" : "off"), bypass permissions: \(autoSend ? "on" : "off")", sees: sees, tools: tools, checkpoint: checkpoint, heardOut: heardOut)
             let all = current?.text ?? j.text      // with what was added on the way
             if let t { Log.debug("answer: \(t)"); answeredAt = Date(); question = t.hasSuffix("?") ? t : nil; asks = (asks + [question != nil]).suffix(6) }

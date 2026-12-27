@@ -84,7 +84,9 @@ enum Memory {
                     && t.range(of: "\\b(?:not|never|don't|dont|instead of|stop|except)\\b", options: .regularExpression) == nil
             }
         })
-        return hits.count == 1 ? hits.first : nil
+        // Another rule about the same thing: Claude weighs them
+        guard hits.count == 1, let n = hits.first, facts.allSatisfy({ let t = plain($0); return t.range(of: "\\b" + word + "\\b", options: .regularExpression) == nil || t.contains(n) }) else { return nil }
+        return n
     }
     /// True when something the user saved touches this command, so the saved words decide and not the quick meaning.
     static func needed(for said: String) -> Bool {
