@@ -32,6 +32,12 @@ enum Fast {
         // On a website, its own messages, notifications or settings are meant, not an app on the Mac. Claude sees which site it is.
         if let here, !here.isEmpty, m("(?:open|check|show|see|read|view|pull up|go to|look at|take me to|bring up)(?: me)?(?: up)? (?:my |the |our )?(?:new |unread |recent )?(?:messages|message|inbox|dms?|chats?|messenger|notifications|profile|account|settings|friends|followers|orders?|cart|history|subscriptions|playlists?|library|watch later|saved)(?: (?:page|tab|section))?") != nil { return nil }
         // Anything the user asked to be remembered comes before the usual meaning of a command
+        // "Go home" on a website is that site's front page
+        if let here, here.contains("."), m("(?:go|go back|get back|take me|bring me)(?: back)?(?: to)?(?: the)? home ?(?:page|screen)?|(?:open|show)(?: me)?(?: the)? home ?page") != nil { return ("chrome", ["action": "open", "target": "https://\(here)/"]) }
+        // "Open Google Drive": a full name is clear, also when one of their rules happens to share a word with it
+        if let g = m("(?:open|open up|pull up|bring up|show me|go to|take me to)(?: up)? (?:my |the )?([a-z']+(?: [a-z']+)+)"), Mac.sites[g[0]] != nil, !Memory.facts.contains(where: { $0.lowercased().contains(g[0]) }) { return ("chrome", ["action": "open", "target": g[0]]) }
+        // "Open my calendar", when they once said that it means Google Calendar
+        if let g = m("(?:open|open up|pull up|bring up|show me|show|go to|take me to)(?: up)? (?:my |the )?([a-z]+)"), let site = Memory.means(g[0]) { return ("chrome", ["action": "open", "target": site]) }
         if Memory.needed(for: s), m("(?:please )?(?:remember|forget|add|save|put|keep|store|clear|erase|what do you|what's in|show|open).*memor.*|(?:remember|forget) .+|what do you (?:remember|know).*") == nil { return Memory.learned(s) }
         // In an open Discord chat, "say ..." is a message. It keeps the original wording and is still confirmed before it goes out.
         if ctx == "discord", let g = m("(?:say|type|write|(?:send|write|type)(?: them| everyone)?(?: a)?(?: message| text)? (?:saying|that says)|(?:message|text)(?: them| everyone| in there| in here| in the chat| the chat| in the server)(?: and say| saying| that says)?|send (?:a )?message (?:to|in) (?:them|the chat|there)(?: and say| saying| that says)?) (.+)"),

@@ -73,6 +73,19 @@ enum Memory {
         plain(s).components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "'#")).inverted).filter { !$0.isEmpty }
             .map { w in let t = w.hasSuffix("'s") ? String(w.dropLast(2)) : w; return t.count > 3 && t.hasSuffix("s") && !t.hasSuffix("ss") ? String(t.dropLast()) : t }
     }
+    /// The site that one of their rules names for a plain word, such as google calendar for calendar. Nil when it isn't clear.
+    static func means(_ word: String) -> String? {
+        guard word.count > 3 else { return nil }
+        let hits = Set(facts.flatMap { f -> [String] in
+            let t = plain(f)
+            return Mac.sites.keys.filter { n in
+                let w = n.split(separator: " ").map(String.init)
+                return w.count > 1 && w.contains(word) && t.range(of: "\\b" + NSRegularExpression.escapedPattern(for: n) + "\\b", options: .regularExpression) != nil
+                    && t.range(of: "\\b(?:not|never|don't|dont|instead of|stop|except)\\b", options: .regularExpression) == nil
+            }
+        })
+        return hits.count == 1 ? hits.first : nil
+    }
     /// True when something the user saved touches this command, so the saved words decide and not the quick meaning.
     static func needed(for said: String) -> Bool {
         let all = facts

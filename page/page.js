@@ -124,11 +124,10 @@ if (!window.__alice) window.__alice = (() => {
   const still = (quiet, most) => new Promise(res => { let t = setTimeout(end, quiet); const cap = setTimeout(end, most), mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(end, quiet); }); function end() { clearTimeout(t); clearTimeout(cap); mo.disconnect(); res(); } mo.observe(document, { subtree: true, childList: true }); });
   // Waits for the page to stop changing, briefly, then reads it.
   J.view = async (full, from, fresh) => {
-    await J.wait(() => document.readyState !== 'loading', 6000);
-    await still(280, 1600);
-    // A page that is still only its frame gets a moment more
-    if (clean(document.body?.innerText).length < 200) { await J.wait(() => (document.body?.innerText || '').length > 400, 2500); await still(200, 700); }
-    if (fresh && !J.human()) await J.tidy();
+    // As soon as there is something to read, and it holds still for a moment. Never longer than a person would look at it.
+    for (let i = 0; i < 25 && !((document.body?.innerText || '').length > 400 || document.readyState === 'complete' && i > 5); i++) await sleep(100);
+    await still(200, 700);
+    if (fresh) watch().catch(() => {});      // on the side, nobody waits for it
     const h = J.human(); return h ? { human: h } : { ...J.read(full, from), view: 1 };
   };
   const SHUT = /^(?:(?:close|dismiss)(?: (?:dialog|modal|pop-?up|this|window|banner|sign-?in info\.?))?|got it!?|no,? thanks?|not now|maybe later|skip(?: for now)?|[x\u00d7\u2715\u2716])$/i;
@@ -145,9 +144,12 @@ if (!window.__alice) window.__alice = (() => {
     }
   };
 
+  // Pop-ups often come a moment after the page. Ones that she or the user opened are left alone.
+  const watch = async () => { const was = touched; for (let i = 0; i < 9 && touched === was; i++) { if (J.pops().length && !J.human()) await J.tidy(); await sleep(400); } };
+
   // MARK: her pointer. A picture only: it can't be clicked, and it goes away by itself.
   const sleep = ms => new Promise(r => setTimeout(r, ms)), calmly = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let ptr, spot = null, fade, turn = 0, acting = false, home = null;
+  let ptr, spot = null, fade, turn = 0, touched = 0, acting = false, home = null;
   const draw = () => {
     if (ptr?.isConnected) return ptr;
     const NS = 'http://www.w3.org/2000/svg', v = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'), b = document.createElement('b');
@@ -201,7 +203,7 @@ if (!window.__alice) window.__alice = (() => {
   };
   /** She is done: back to where the page was. */
   J.rest = () => { turn++; if (home != null && Math.abs(scrollY - home) > 4) scrollTo({ top: home, behavior: calmly ? 'instant' : 'smooth' }); home = null; if (ptr) ptr.style.opacity = 0; };
-  for (const k of ['wheel', 'pointerdown', 'keydown', 'touchmove']) addEventListener(k, e => { if (e.isTrusted) { turn++; home = null; } }, { capture: true, passive: true });
+  for (const k of ['wheel', 'pointerdown', 'keydown', 'touchmove']) addEventListener(k, e => { if (e.isTrusted) { turn++; touched++; home = null; } }, { capture: true, passive: true });
 
   // MARK: finding things by what they are called, or by their place in the list
   const plain = s => clean(s).toLowerCase().replace(/[^\p{L}\p{N}$ ]+/gu, ' ').replace(/ +/g, ' ').trim();
@@ -275,7 +277,7 @@ if (!window.__alice) window.__alice = (() => {
     return { text: `${document.title} | ${location.href}\n${out.join('\n')}`, top: base + refs.length };
   };
 
-  J.act = async a => { turn++; acting = true; try { return await act(a); } finally { acting = false; } };
+  J.act = async a => { turn++; touched++; acting = true; try { return await act(a); } finally { acting = false; } };
   const act = async a => {
     const h = J.human(); if (h) return { human: h };
     const el = a.ref ? refs[a.ref - base - 1] : a.nth ? J.nth(a.nth) : document.activeElement;

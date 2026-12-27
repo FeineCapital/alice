@@ -130,6 +130,9 @@ final class Tools {
         let s = { (k: String) in (a[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         let n = { (k: String) in (a[k] as? NSNumber)?.intValue }
         try await ui.sure(name, a)
+        // A quick command is over once it is pressed. Nobody reads the page after it.
+        let short = !reads && (name == "page_act" || name == "press"); if short { pages.wanted = { false } }
+        defer { if short { pages.wanted = nil } }
         defer { acted = Date(); if name == "chrome" || name == "site" || name == "open_app" { opened = Date() } }
         if ui.state == .working { ui.acting(name, a) }
         if name != "ask_user" && name != "fail" { Log.action("\(name) " + ["site", "action", "target", "query", "name", "person", "to", "url", "ref", "refs", "how", "dir", "label", "onto", "level", "delta", "minutes"].compactMap { k in a[k].map { "\(k)=\(($0 as? [Any])?.map { "\($0)" }.joined(separator: ",") ?? "\($0)")" } }.joined(separator: " ")) }
@@ -429,9 +432,10 @@ final class Tools {
             guard let u = Mac.webURL(target), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { throw Failure("That isn't a web address.") }
             let host = u.host ?? "", home = Mac.sites[target.lowercased()] != nil
             let loaded = try await Mac.chromeOpen(u, reuse: home ? .switch : mine.contains(host) || Mac.staysInTab(u) ? .here : .none); mine.insert(host)
-            // Nobody waits for this one, but a pop-up in the way is still closed
-            if !reads, loaded, pages.on { Task { _ = try? await pages.arrived(u) } }
-            guard reads, await pages.ready(), let r = try? await pages.arrived(u) else { return "Opened." }
+            // When nobody needs to read it, it is done here. A pop-up in the way is still closed, on the side.
+            var looks = reads; if looks, let w = pages.wanted { looks = await w() }
+            if !looks { if loaded, pages.on { Task { _ = try? await pages.arrived(u) } }; return "Opened." }
+            guard await pages.ready(), let r = try? await pages.arrived(u) else { return "Opened." }
             try Task.checkCancellation()
             if let h = r["human"] as? String { return try await person(h, tab: r["tab"]) }
             return "Opened. The page now:\n" + (r["text"] as? String ?? "")

@@ -57,6 +57,8 @@ struct Reply {
     }
     var tookOver: Bool { handedOver >= 0 }
     private func place(_ id: String) -> Int? { closed.first { blocks[$0]?["type"] as? String == "tool_use" && blocks[$0]?["id"] as? String == id } }
+    /// Another step comes after this one.
+    func after(_ id: String) -> Bool { place(id).map { p in blocks.contains { $0.key > p && $0.value["type"] as? String == "tool_use" } } ?? false }
     /// Still part of this answer. What came before a backup model took over isn't.
     func has(_ id: String) -> Bool { place(id).map { $0 > handedOver } ?? false }
     /// Everything up to and including one step, for when the rest never came.

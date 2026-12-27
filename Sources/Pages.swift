@@ -19,6 +19,8 @@ final class Pages {
     static let xHosts = ["x.com", "twitter.com"]
     #endif
     private(set) var on = false
+    /// False when what a step leads to doesn't have to be read, because it was the last one and she is done.
+    var wanted: (() async -> Bool)?
     /// The highest number a control has had, so that no two pages share one.
     private var top = 0
     private func counted(_ r: [String: Any]) { if let n = (r["top"] as? NSNumber)?.intValue { top = n > 2000 ? 0 : max(top, n) } }
@@ -280,6 +282,7 @@ final class Pages {
             if r["human"] != nil { r["tab"] = t!.id; return r }
             // Anything that can change the page comes back with the new page, so nobody has to ask again
             if r["confirm"] != nil || (a["action"] as? String == "type" && a["enter"] as? Bool != true) { return r }
+            if let w = wanted, await !w() { return ["text": "Done."] }
             try await Task.sleep(nanoseconds: 120_000_000)
             // Some sites open what was clicked in a new tab. That is where the work goes on.
             if a["action"] as? String == "click", a["tab"] == nil, let n = try? await active(), n.id != t!.id { t = n }
