@@ -7,18 +7,21 @@ struct Failure: LocalizedError { let msg: String; init(_ m: String) { msg = m };
 final class Brain {
     /// In plain words, since nobody should have to know the names of models.
     static let models = [("Faster", faster), ("Smarter", smarter)]
-    /// What is picked in the settings, and Smarter until they choose.
+    /// What is picked in the settings, and Faster until they choose.
     #if TESTCLI
-    static var choice = ProcessInfo.processInfo.environment["MODEL"] ?? "claude-opus-5-6"
+    static var choice = ProcessInfo.processInfo.environment["MODEL"] ?? faster
     #else
     static var choice: String {
         get { picked(UserDefaults.standard.string(forKey: "model")) }
         set { UserDefaults.standard.set(newValue, forKey: "model") }
     }
     #endif
-    static let faster = "claude-sonnet-5-6", smarter = "claude-opus-5-6"
-    /// Whoever chose Faster keeps Faster, also when another Claude is behind it now. Written as model/fast is a Claude at its fast speed, for twice the price.
-    static func picked(_ m: String?) -> String { m?.hasSuffix("/fast") == true ? faster : models.first { $0.1 == m }?.1 ?? smarter }
+    /// The same Claude for both. Written with /more, it thinks longer before it acts.
+    static let faster = "claude-sonnet-5-6", smarter = "claude-sonnet-5-6/more"
+    /// Whoever chose Smarter keeps Smarter, also when another Claude was behind it then.
+    static func picked(_ m: String?) -> String { m == smarter || m == "claude-opus-5-6" ? smarter : faster }
+    private static func name(_ m: String) -> String { m.components(separatedBy: "/")[0] }
+    private static func effort(_ m: String) -> String { m.hasSuffix("/more") ? "medium" : "low" }
     /// The model for the request that is running. A change in the settings counts from the next one.
     private var now = Brain.choice
     private static let looks: Set<String> = ["page_read", "app_read", "screenshot", "zoom", "hand_over"], hands: Set<String> = ["page_act", "app_act", "click_at", "drag", "draw"]
@@ -94,7 +97,7 @@ final class Brain {
         guard let k = Self.testKey ?? Keychain.read() else { return "no key saved" }
         var r = URLRequest(url: Self.baseURL.appendingPathComponent("v1/messages/count_tokens")); r.httpMethod = "POST"; r.timeoutInterval = 20
         for (h, v) in ["Content-Type": "application/json", "anthropic-version": "2026-10-21", "x-api-key": k] { r.setValue(v, forHTTPHeaderField: h) }
-        let body: [String: Any] = ["model": Self.choice.replacingOccurrences(of: "/fast", with: ""), "system": Self.system, "tools": tools, "output_config": ["effort": "low"], "messages": [["role": "user", "content": "hi"]]]
+        let body: [String: Any] = ["model": Self.name(Self.choice), "system": Self.system, "tools": tools, "output_config": ["effort": Self.effort(Self.choice)], "messages": [["role": "user", "content": "hi"]]]
         r.httpBody = try? JSONSerialization.data(withJSONObject: body)
         guard let (d, resp) = try? await session.data(for: r) else { return "can't reach Claude" }
         let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -352,7 +355,7 @@ final class Brain {
 
     private func call() async throws -> [String: Any] {
         try await post([
-            "model": now, "max_tokens": 8000, "output_config": ["effort": "low"],
+            "model": now, "max_tokens": 8000, "output_config": ["effort": Self.effort(now)],
             "system": [["type": "text", "text": Self.system, "cache_control": ["type": "ephemeral"]]],
             "cache_control": ["type": "ephemeral"], "tools": tools, "messages": messages], live: true)
     }
@@ -410,8 +413,7 @@ final class Brain {
         if key == nil { key = Keychain.ask() }
         guard key != nil else { throw Failure("I need a Claude API key. Add it from the menu bar icon.") }
         var body = request
-        var model = request["model"] as? String ?? Self.choice
-        if model.hasSuffix("/fast") { model = String(model.dropLast(5)); body["speed"] = "fast" }
+        let model = Self.name(request["model"] as? String ?? Self.choice)
         body["model"] = model
         var r = URLRequest(url: Self.baseURL.appendingPathComponent("v1/messages"))
         r.httpMethod = "POST"; r.timeoutInterval = timeout
@@ -439,8 +441,6 @@ final class Brain {
                     j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:]
                 }
                 if code == 200 { Spend.add(j); let s = Date().timeIntervalSince(sent); if live, s > 6 { Log.action(String(format: "a slow answer from Claude, %.1fs", s)) }; return j }
-                // No room at the fast speed right now: the normal one does it too
-                if code == 429 || code == 529, body["speed"] != nil { body["speed"] = nil; r.httpBody = try JSONSerialization.data(withJSONObject: body); Log.action("fast speed is full, going on at the normal one"); continue }
                 if attempt < 2, code == 429 || code >= 500 { try await Task.sleep(nanoseconds: 700_000_000 << UInt64(attempt)); continue }
                 let m = (j["error"] as? [String: Any])?["message"] as? String ?? ""
                 switch code {

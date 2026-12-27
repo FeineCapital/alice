@@ -143,7 +143,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               { row("Answer to \u{201C}Alice\u{201D}", self.wake, tip: "Her name starts a conversation. After that she just listens. Off means only the hotkey starts it.") },
               { row("Hotkey", self.hotkey, tip: "Click to change it.") }])
         let second = y
-        card("Working", [{ row("Thinking", self.models, tip: "Faster is quick and costs about half as much. Smarter is for hard, long tasks.") },
+        card("Working", [{ row("Thinking", self.models, tip: "Smarter thinks longer before it acts. Good for hard tasks, but slower.") },
               { row("Bypass permissions", self.auto, tip: "Say it once and she does it, with nothing to click. Buying still needs you to say yes.") },
               { row("Claude key", chip("Change", #selector(self.key))) },
               { row("Cost this month", NSView(), value: self.spend, tip: "An estimate. The Claude Console has the real bill.") }])
@@ -258,14 +258,14 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 /// Adds up what Claude reports using, at list prices. An estimate; the Claude Console has the real bill.
 @MainActor
 enum Spend {
-    private static let prices: [(String, Double, Double, Double)] = [("opus", 4, 20, 0.2), ("sonnet", 2, 10, 0.1), ("haiku", 0.1, 0.5, 0.01)]   // $ per million: input, output, cache read
+    private static let prices: [(String, Double, Double, Double)] = [("sonnet", 2, 10, 0.1), ("haiku", 0.1, 0.5, 0.01)]   // $ per million: input, output, cache read
     private static var month: String { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM"; return f.string(from: Date()) }
 
     static func cost(_ model: String, _ u: [String: Any]) -> Double {
         let p = prices.first { model.contains($0.0) } ?? prices[0]
         func n(_ k: String) -> Double { (u[k] as? NSNumber)?.doubleValue ?? 0 }
         let searches = ((u["server_tool_use"] as? [String: Any])?["web_search_requests"] as? NSNumber)?.doubleValue ?? 0
-        return (u["speed"] as? String == "fast" ? 2 : 1) * (n("input_tokens") * p.1 + n("cache_creation_input_tokens") * p.1 * 1.25 + n("cache_read_input_tokens") * p.3 + n("output_tokens") * p.2) / 1e6 + searches * 0.01
+        return (n("input_tokens") * p.1 + n("cache_creation_input_tokens") * p.1 * 1.25 + n("cache_read_input_tokens") * p.3 + n("output_tokens") * p.2) / 1e6 + searches * 0.01
     }
     /// This month so far.
     static var total: Double { let d = UserDefaults.standard; return d.string(forKey: "spendMonth") == month ? d.double(forKey: "spend") : 0 }
