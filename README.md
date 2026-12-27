@@ -58,7 +58,7 @@ A copy you build can also repair itself: say "fix it" after something goes wrong
 | "How many fingers am I holding up?" | Opens Photo Booth, looks, and answers |
 | "Turn off" | The microphone shuts off completely. Control+J brings Alice back |
 
-Click the notch, the dot or the app icon for settings. **Thinking** is on Auto, which picks a faster or a smarter Claude for each request. Quickest answers about twice as fast as Smartest and costs about twice as much. Cheapest costs the least.
+Click the notch, the dot or the app icon for settings. **Thinking** is Faster or Smarter. Faster answers about twice as fast and costs about twice as much, so it starts on Smarter.
 
 ## What leaves your Mac
 

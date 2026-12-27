@@ -94,7 +94,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               { row("Hotkey", self.hotkey, tip: "Click to change it.") },
               { row("Start at login", self.login) },
               { row("Bypass permissions", self.auto, tip: "Say it once and she does it, with nothing to click. Buying still needs you to say yes.") }])
-        card([{ row("Thinking", self.models, tip: "Auto picks for you. Quickest answers about twice as fast as Smartest and costs about twice as much. Cheapest costs the least.") },
+        card([{ row("Thinking", self.models, tip: "Faster answers about twice as fast and costs about twice as much.") },
               { row("Claude key", chip("Change", #selector(self.key))) },
               { row("Cost this month", NSView(), value: self.spend, tip: "An estimate. The Claude Console has the real bill.") },
               { row("City for weather", well) },
@@ -212,7 +212,7 @@ enum Spend {
     static func add(_ r: [String: Any]) {
         guard let u = r["usage"] as? [String: Any] else { return }
         let d = UserDefaults.standard, m = month
-        d.set((d.string(forKey: "spendMonth") == m ? d.double(forKey: "spend") : 0) + cost(r["model"] as? String ?? Brain.model, u), forKey: "spend")
+        d.set((d.string(forKey: "spendMonth") == m ? d.double(forKey: "spend") : 0) + cost(r["model"] as? String ?? Brain.choice, u), forKey: "spend")
         d.set(m, forKey: "spendMonth")
         if d.string(forKey: "spendSince") == nil { let f = DateFormatter(); f.dateFormat = "MMM d"; d.set(f.string(from: Date()), forKey: "spendSince"); d.set(m, forKey: "spendSinceMonth") }
     }

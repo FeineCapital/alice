@@ -91,9 +91,6 @@ import AppKit
         live("open YouTube and play something I'd like", 1, "play something I'd like")
         let w = MemoryWindow(); w.build(); w.reload(); try? Memory.add("My dog is Rex"); w.reload(); w.textDidChange(Notification(name: NSText.didChangeNotification)); ok(Memory.facts.count == 3 && Memory.facts.last == "My dog is Rex", "said while the window is open: \(Memory.facts)")
         Memory.facts = []; f("message them I'm running late", "site send discord I'm running late", site: "discord")
-        for (c, w) in [([("page_read", "")], Brain.Next.after), ([("chrome", "open")], .after), ([("chrome", "close")], .stay), ([("site", "play")], .stay), ([("weather", "")], .stay), ([], .stay), ([("page_act", "click")], .instead), ([("app_read", ""), ("app_act", "click")], .instead), ([("fail", "")], .instead)] {
-            ok(Brain.next(c.map { ($0.0, ["action": $0.1]) }) == w, "\(c) should be \(w)")
-        }
         // Her own notes: no codes, right days, changed instead of doubled, and told when they matter
         for t in ["my password is hunter2", "the garage code is 4417", "my pin is 9921", "the wifi password is blue horse", "my card is 4111 1111 1111 1111", "my social is 123-45-6789", "the verification code is 88213", "4417 is the gate code"] { ok(Notes.isPrivate(t), "never noted: \(t)") }
         for t in ["I bought a new bike and got a free 30 day gym pass", "my sister moved to Denver in 2024", "we love that combination of pizza and wine", "I got a promo code from the store"] { ok(!Notes.isPrivate(t), "may be noted: \(t)") }
@@ -321,7 +318,7 @@ import AppKit
         case "say":     // run whole instructions, one after another
             c.setup()
             var rest = Array(a.dropFirst())
-            if let x = env["PICK"].flatMap(Double.init) { DispatchQueue.main.asyncAfter(deadline: .now() + x) { print("PICK a model"); Brain.choice = Brain.fast } }      // the user changes the model in the settings
+            if let x = env["PICK"].flatMap(Double.init) { DispatchQueue.main.asyncAfter(deadline: .now() + x) { print("PICK a model"); Brain.choice = Brain.faster } }      // the user changes the model in the settings
             if let x = env["STOP"].flatMap(Double.init) { DispatchQueue.main.asyncAfter(deadline: .now() + x) { print("STOP"); c.heard("stop"); if let t = env["THEN"] { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { c.heard(t) } } } }      // the user says stop
             func next() { if rest.isEmpty { exit(0) }; let t = rest.removeFirst(); let s = Date(); done = { print("DONE", t, String(format: "%.2fs", Date().timeIntervalSince(s))); DispatchQueue.main.async { next() } }; c.heard(t) }
             DispatchQueue.main.asyncAfter(deadline: .now() + (Double(env["DELAY"] ?? "") ?? 0.3)) { next() }

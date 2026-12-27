@@ -6,23 +6,20 @@ struct Failure: LocalizedError { let msg: String; init(_ m: String) { msg = m };
 @MainActor
 final class Brain {
     /// In plain words, since nobody should have to know the names of models.
-    static let models = [("Auto", "auto"), ("Smartest", smart), ("Quickest", quick), ("Cheapest", fast)]
-    /// What is picked in the settings. Auto answers and does quick things with the fast model, and works in websites and apps with the smart one.
+    static let models = [("Faster", faster), ("Smarter", smarter)]
+    /// What is picked in the settings. Smarter until they choose, because Faster costs about twice as much.
     #if TESTCLI
     static var choice = ProcessInfo.processInfo.environment["MODEL"] ?? "claude-opus-5-6"
     #else
     static var choice: String {
-        get { UserDefaults.standard.string(forKey: "model").flatMap { m in models.first { $0.1 == m }?.1 } ?? "auto" }      // one that is no longer offered is Auto
+        get { UserDefaults.standard.string(forKey: "model").flatMap { m in models.first { $0.1 == m }?.1 } ?? smarter }      // also when it is one that is no longer offered
         set { UserDefaults.standard.set(newValue, forKey: "model") }
     }
     #endif
-    /// Written as model/fast: the same Claude at its fast speed, for about twice the price.
-    static let quick = "claude-opus-5-5/fast"
-    static let fast = "claude-haiku-5-5", smart = "claude-opus-5-6", chat = "claude-sonnet-5-6"
-    /// For anything that isn't a spoken request, such as fixing her own code.
-    static var model: String { choice == "auto" ? smart : choice }
-    /// The model for the request that is running, and until when a follow-up goes straight to the smart one.
-    private var now = Brain.model, smartUntil = Date.distantPast
+    /// Written as model/fast: Claude at its fast speed.
+    static let faster = "claude-opus-5-5/fast", smarter = "claude-opus-5-6"
+    /// The model for the request that is running. A change in the settings counts from the next one.
+    private var now = Brain.choice
     private static let looks: Set<String> = ["page_read", "app_read", "screenshot", "zoom", "hand_over"], hands: Set<String> = ["page_act", "app_act", "click_at", "drag", "draw"]
     /// Something to do, not something to say. Whatever still reaches Claude after the shortcuts takes some thought.
     static func isTask(_ s: String) -> Bool {
@@ -33,13 +30,6 @@ final class Brain {
     /// The page in front could matter for this.
     static func aboutPage(_ s: String) -> Bool {
         isTask(s) || Live.key(s).range(of: "\\b(?:this|here|it|page|site|website|these|those|says?|article|video|price|cost)\\b", options: .regularExpression) != nil
-    }
-    enum Next { case stay, after, instead }
-    /// What the fast model's next steps mean for who goes on. Looking is fine, and the smart one takes it from there.
-    /// Acting on a page or giving up is not: those steps are thrown away and the smart one decides.
-    static func next(_ calls: [(name: String, input: [String: Any])]) -> Next {
-        if calls.contains(where: { hands.contains($0.name) || $0.name == "fail" }) { return .instead }
-        return calls.contains { looks.contains($0.name) || $0.name == "chrome" && $0.input["action"] as? String == "open" } ? .after : .stay
     }
     static var baseURL = URL(string: "https://api.anthropic.com")!
     static var testKey: String?
@@ -101,7 +91,7 @@ final class Brain {
         guard let k = Self.testKey ?? Keychain.read() else { return "no key saved" }
         var r = URLRequest(url: Self.baseURL.appendingPathComponent("v1/messages/count_tokens")); r.httpMethod = "POST"; r.timeoutInterval = 20
         for (h, v) in ["Content-Type": "application/json", "anthropic-version": "2026-10-21", "x-api-key": k] { r.setValue(v, forHTTPHeaderField: h) }
-        let body: [String: Any] = ["model": Self.model.replacingOccurrences(of: "/fast", with: ""), "system": Self.system, "tools": tools, "output_config": ["effort": "low"], "messages": [["role": "user", "content": "hi"]]]
+        let body: [String: Any] = ["model": Self.choice.replacingOccurrences(of: "/fast", with: ""), "system": Self.system, "tools": tools, "output_config": ["effort": "low"], "messages": [["role": "user", "content": "hi"]]]
         r.httpBody = try? JSONSerialization.data(withJSONObject: body)
         guard let (d, resp) = try? await session.data(for: r) else { return "can't reach Claude" }
         let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -168,9 +158,7 @@ final class Brain {
         busy = true; more = []; acted = false; closing = false; presses = 0; hush = heardOut; defer { busy = false; more = []; hush = nil }
         // A long or old one starts over, with what was said carried along. Another model just carries on with the same one.
         if messages.count > 60 && !unfinished || Date().timeIntervalSince(lastUsed) > 600 { messages = []; loose = false }
-        let auto = Self.choice == "auto"
-        now = auto && !Self.isTask(text) && Date() > smartUntil ? Self.chat : Self.model
-        defer { if auto, now == Self.smart { smartUntil = Date().addingTimeInterval(120) } }
+        now = Self.choice
         unfinished = false
         // A task stopped midway leaves tool calls unanswered. Close them before adding the new instruction.
         var content: [[String: Any]] = []
@@ -210,7 +198,7 @@ final class Brain {
             }
             try await checkpoint()
             // Steps start as soon as Claude has written them, one after the other, while the rest of the answer is still coming
-            let turn = Turn(); self.turn = turn; if auto && now != Self.smart { turn.limits = true }
+            let turn = Turn(); self.turn = turn
             runner.ready = { try await turn.arrived(); if turn.state == .broken { throw Failure("Your answer broke off here, so this wasn't done.") } }
             let worker = Task { @MainActor [turn] in for await c in turn.queue { try await self.take(c, turn, runner, checkpoint) } }
             defer { turn.state = .broken; worker.cancel(); turn.add.finish(); self.turn = nil; runner.ready = nil }      // nothing may start after this
@@ -229,10 +217,9 @@ final class Brain {
             var blocks = res["content"] as? [[String: Any]] ?? []
             let stop = res["stop_reason"] as? String
             // Cut short with steps already taken: keep those, so nothing is ever done twice
-            let short = turn.state == .broken || turn.wantsSmart || stop == "max_tokens" && !turn.started.isEmpty
+            let short = turn.state == .broken || stop == "max_tokens" && !turn.started.isEmpty
             if short { turn.state = .broken; blocks = turn.started.last.map(turn.reply.upTo) ?? [] } else { turn.state = .whole }
             turn.add.finish()
-            if turn.wantsSmart, blocks.isEmpty { now = Self.smart; continue }
             if stop == "refusal" || blocks.isEmpty {
                 turn.state = .broken; _ = try? await worker.value; messages = []
                 throw Failure(turn.started.isEmpty ? "Claude declined that one." : "Claude stopped partway, so only part of that is done.")
@@ -255,7 +242,6 @@ final class Brain {
                 let id = c["id"] as? String ?? ""
                 return turn.results[id] ?? ["type": "tool_result", "tool_use_id": id, "content": "Not done yet.\(before)", "is_error": true]
             }
-            let next = turn.limits ? Self.next(calls.map { ($0["name"] as? String ?? "", $0["input"] as? [String: Any] ?? [:]) }) : .stay
             // She said ok together with these steps: that was all of it, so there is no need to go back and ask
             let last = stop == "tool_use" && Self.saidDone(blocks) || turn.ended; if last { try await heardOut() }
             // A job with several details is only over once she has seen that they are all there
@@ -274,7 +260,6 @@ final class Brain {
             pictures += results.filter { ($0["content"] as? [[String: Any]])?.contains { $0["type"] as? String == "image" } ?? false }.count
             if turn.ended, extra == nil { closing = true; return nil }
             if let c = calls.last?["name"] as? String, ["chrome", "page_act", "page_read"].contains(c) { runner.pages.stroll() }
-            if turn.wantsSmart || next == .after || auto && results.contains(where: { $0["is_error"] as? Bool == true }) { now = Self.smart }
         }
         unfinished = true
         return "Not finished yet, it's a long one.\nSay keep going to pick it up again."
@@ -284,7 +269,7 @@ final class Brain {
     @MainActor private final class Turn {
         enum State { case arriving, whole, broken }
         var state = State.arriving, reply = Reply(), started: [String] = [], results: [String: [String: Any]] = [:], said: [String: String] = [:]
-        var began: Date?, last: [String: Any]?, halted = false, ended = false, limits = false, wantsSmart = false, before: [String] = []
+        var began: Date?, last: [String: Any]?, halted = false, ended = false, before: [String] = []
         let queue: AsyncStream<[String: Any]>, add: AsyncStream<[String: Any]>.Continuation
         init() { (queue, add) = AsyncStream.makeStream() }
         func arrived() async throws { while state == .arriving { try await Task.sleep(nanoseconds: 4_000_000) } }
@@ -390,8 +375,6 @@ final class Brain {
             if !had, reply.tookOver { turn.before = turn.started.map { turn.said[$0] ?? "" } }
             if let c = reply.fresh {
                 let name = c["name"] as? String ?? ""
-                // The fast model only gets to look around. The smart one does the rest, and there is no need to hear this answer out.
-                if turn.limits, Self.hands.contains(name) || name == "fail" { turn.wantsSmart = true; bytes.task.cancel(); return (200, reply.whole) }
                 turn.add.yield(c)
             }
             if reply.problem != nil || reply.done { break }
@@ -420,7 +403,7 @@ final class Brain {
         if key == nil { key = Keychain.ask() }
         guard key != nil else { throw Failure("I need a Claude API key. Add it from the menu bar icon.") }
         var body = request
-        var model = request["model"] as? String ?? Self.model
+        var model = request["model"] as? String ?? Self.choice
         if model.hasSuffix("/fast") { model = String(model.dropLast(5)); body["speed"] = "fast" }
         body["model"] = model
         var r = URLRequest(url: Self.baseURL.appendingPathComponent("v1/messages"))
