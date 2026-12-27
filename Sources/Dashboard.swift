@@ -94,7 +94,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               { row("Hotkey", self.hotkey, tip: "Click to change it.") },
               { row("Start at login", self.login) },
               { row("Bypass permissions", self.auto, tip: "Say it once and she does it, with nothing to click. Buying still needs you to say yes.") }])
-        card([{ row("Thinking", self.models, tip: "Auto picks for you. Smartest costs the most, Fastest the least.") },
+        card([{ row("Thinking", self.models, tip: "Auto picks for you. Quickest answers about twice as fast as Smartest and costs about twice as much. Cheapest costs the least.") },
               { row("Claude key", chip("Change", #selector(self.key))) },
               { row("Cost this month", NSView(), value: self.spend, tip: "An estimate. The Claude Console has the real bill.") },
               { row("City for weather", well) },
@@ -205,7 +205,7 @@ enum Spend {
         let p = prices.first { model.contains($0.0) } ?? prices[0]
         func n(_ k: String) -> Double { (u[k] as? NSNumber)?.doubleValue ?? 0 }
         let searches = ((u["server_tool_use"] as? [String: Any])?["web_search_requests"] as? NSNumber)?.doubleValue ?? 0
-        return (n("input_tokens") * p.1 + n("cache_creation_input_tokens") * p.1 * 1.25 + n("cache_read_input_tokens") * p.3 + n("output_tokens") * p.2) / 1e6 + searches * 0.01
+        return (u["speed"] as? String == "fast" ? 2 : 1) * (n("input_tokens") * p.1 + n("cache_creation_input_tokens") * p.1 * 1.25 + n("cache_read_input_tokens") * p.3 + n("output_tokens") * p.2) / 1e6 + searches * 0.01
     }
     /// This month so far.
     static var total: Double { let d = UserDefaults.standard; return d.string(forKey: "spendMonth") == month ? d.double(forKey: "spend") : 0 }
