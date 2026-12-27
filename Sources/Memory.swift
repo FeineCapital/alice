@@ -66,9 +66,11 @@ enum Memory {
     }
     private static func plain(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "\u{2019}", with: "'").trimmingCharacters(in: CharacterSet(charactersIn: " .,!?\"'\u{201C}\u{201D}\u{2018}")) }
     /// Words too common to say what a command is about.
-    private static let dull: Set<String> = ["open", "go", "to", "the", "a", "an", "my", "me", "up", "on", "in", "at", "of", "it", "this", "that", "is", "are", "and", "or", "please", "for", "with", "from", "now", "get", "show", "pull", "take", "hop", "head", "over", "onto", "into", "bring", "switch", "launch", "start", "load", "visit", "check", "look", "some", "new", "one", "i", "you", "your", "alice", "hey", "can", "could", "would", "want", "need", "do", "does", "turn", "set", "make", "put", "page", "tab", "app", "website", "site", "what", "what's", "whats", "how", "play", "search", "find", "close", "quit", "not", "no", "be", "will", "just", "only", "when", "if", "tell", "say", "mean", "remember", "like", "love", "care", "prefer"]
+    private static let dull: Set<String> = ["open", "go", "to", "the", "a", "an", "my", "me", "up", "on", "in", "at", "of", "it", "this", "that", "is", "are", "and", "or", "please", "for", "with", "from", "now", "get", "show", "pull", "take", "hop", "head", "over", "onto", "into", "bring", "switch", "launch", "start", "load", "visit", "check", "look", "some", "new", "one", "i", "you", "your", "alice", "hey", "can", "could", "would", "want", "need", "do", "does", "turn", "set", "make", "put", "page", "tab", "app", "website", "site", "what", "what's", "whats", "how", "play", "search", "find", "close", "quit", "not", "no", "be", "will", "just", "only", "when", "if", "tell", "say", "mean", "remember", "like", "love", "care", "prefer",
+                                           "have", "has", "had", "should", "shouldn't", "something", "about", "thing", "own", "opened", "save", "don't", "i'm", "way", "much", "many", "time"]
     /// What a command does. A saved rule with "always" or "every" is about all commands of that kind.
-    private static let kinds: Set<String> = ["open", "play", "search", "find", "check", "close", "message", "text", "note", "turn", "reply", "repost", "like"]
+    private static let kinds: Set<String> = ["open", "play", "search", "find", "check", "close", "message", "text", "note", "turn", "reply", "repost", "like", "save"]
+    private static let brands: [(full: String, rest: String)] = Mac.sites.keys.filter { $0.contains(" ") }.map { ($0, $0.components(separatedBy: " ").dropFirst().joined(separator: " ")) }
     private static func words(_ s: String) -> [String] {
         plain(s).components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "'#")).inverted).filter { !$0.isEmpty }
             .map { w in let t = w.hasSuffix("'s") ? String(w.dropLast(2)) : w; return t.count > 3 && t.hasSuffix("s") && !t.hasSuffix("ss") ? String(t.dropLast()) : t }
@@ -80,7 +82,7 @@ enum Memory {
             let t = plain(f)
             return Mac.sites.keys.filter { n in
                 let w = n.split(separator: " ").map(String.init)
-                return w.count > 1 && w.contains(word) && t.range(of: "\\b" + NSRegularExpression.escapedPattern(for: n) + "\\b", options: .regularExpression) != nil
+                return w.count > 1 && w.last == word && t.range(of: "\\b" + NSRegularExpression.escapedPattern(for: n) + "\\b", options: .regularExpression) != nil
                     && t.range(of: "\\b(?:not|never|don't|dont|instead of|stop|except)\\b", options: .regularExpression) == nil
             }
         })
@@ -97,7 +99,8 @@ enum Memory {
         if names.contains(where: { s.range(of: "(?<![a-z0-9])" + NSRegularExpression.escapedPattern(for: $0) + "(?![a-z0-9])", options: .regularExpression) != nil }) { return true }
         let mine = Set(words(s)), about = mine.subtracting(dull), does = mine.intersection(kinds)
         return all.contains { f in
-            let w = Set(words(f))
+            // A rule about Google Calendar isn't one about everything with Google in its name
+            let w = Set(words(brands.reduce(plain(f)) { $0.replacingOccurrences(of: $1.full, with: $1.rest) }))
             if !about.isDisjoint(with: w) { return true }
             return !does.isDisjoint(with: w) && !w.isDisjoint(with: ["alway", "never", "every", "any", "anything", "everything", "whenever", "all"])
         }
