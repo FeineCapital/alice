@@ -6,6 +6,8 @@ if (!window.__alice) window.__alice = (() => {
   const CTRL = 'a[href],button,input,textarea,select,summary,[contenteditable=""],[contenteditable=true],[contenteditable=plaintext-only],[role=button],[role=link],[role=tab],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox],[role=textbox],[role=searchbox],[onclick]';
   const ALWAYS = /\b(send|repost|retweet|quote|publish|submit|delete|remove|discard|trash|erase|unsend|block|leave|pay|buy|purchase|order|checkout|check out|donate|transfer|withdraw|deposit|swap|trade|sell|bid|subscribe|confirm|approve|report spam|empty|deactivate|authorize|complete (?:reservation|booking)|book now|request to book)\b/i;
   const IFDRAFT = /\b(post|reply|tweet|comment|share|forward|save|update|done|ok|yes|continue|next|create|add|invite)\b/i;
+  // The same words when they mean something harmless: a day in a calendar, a way to sort, a list of past orders, a filter that is taken off
+  const HARMLESS = /\bcheck-?\s?out (date|day|time)s?\b|\b(sort|order) by\b|\bsort order\b|\border (history|status|details)\b|\b(your|my|past|recent|previous|all|view|track) orders?\b|\bremove (this |all |the )?(filters?|dates?)\b|\bremove filter\b|\bpay (later|over time) (info|details)\b/gi;
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const split = s => (s || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ');
   const visible = e => e.checkVisibility ? e.checkVisibility({ visibilityProperty: true, opacityProperty: false }) && e.getClientRects().length > 0 : e.getClientRects().length > 0;
@@ -46,7 +48,7 @@ if (!window.__alice) window.__alice = (() => {
   };
 
   J.risk = el => {
-    const l = split([label(el), el.getAttribute('data-testid'), el.getAttribute('data-tooltip'), el.id].join(' '));
+    const l = split([label(el), el.getAttribute('data-testid'), el.getAttribute('data-tooltip'), el.id].join(' ')).replace(HARMLESS, ' ');
     const form = el.closest('form'), submits = (el.type === 'submit' || el.type === 'image') && form && ![...form.elements].some(isSearch) && form.elements.length > 1;
     const button = el.tagName !== 'A' || el.getAttribute('role') === 'button';
     if (ALWAYS.test(l) && (button || /\b(delete|remove|pay|buy|unsubscribe)\b/i.test(l))) return true;
@@ -198,23 +200,46 @@ if (!window.__alice) window.__alice = (() => {
     if (!calmly) ptr?.firstChild.animate([{ transform: 'scale(1)' }, { transform: 'scale(.78)' }, { transform: 'scale(1)' }], { duration: 190 });
   };
   /** While Claude thinks: down the page a little, from one thing to the next. It never presses anything, and stops the moment the user does something. */
+  /** What scrolls here: the page itself, or the biggest part of it that does. */
+  const scroller = () => {
+    const d = document.scrollingElement || document.documentElement; if (d.scrollHeight > innerHeight + 60) return d;
+    let best = d, size = 0;
+    for (const e of document.querySelectorAll('main,section,div,ul,[role=list],[role=feed],[role=grid]')) {
+      if (e.scrollHeight < e.clientHeight + 60 || e.clientHeight < 200) continue;
+      const n = e.clientWidth * e.clientHeight; if (n > size && /auto|scroll/.test(getComputedStyle(e).overflowY) && visible(e)) { best = e; size = n; }
+    }
+    return best;
+  };
+  /** Slowly down the page, so the user can look at everything. It goes on by itself until something else happens. */
+  const drift = async () => {
+    const id = ++turn, box = scroller(); home = null; await sleep(900);
+    let last = performance.now(), y = box.scrollTop;
+    const step = now => {
+      if (id !== turn || acting || document.hidden) return;
+      y += Math.min(60, now - last) * .11; last = now; box.scrollTo({ top: y, behavior: 'instant' });
+      if (y < box.scrollHeight - box.clientHeight - 2) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  J.halt = () => { turn++; home = null; };
+
   J.stroll = () => { roam().catch(() => {}); };
   const roam = async () => {
     const id = ++turn, off = () => id !== turn || acting || document.hidden;
     if (calmly || acting || document.hidden || J.pops().length || editable(document.activeElement)) return;
-    const list = J.items(), at = scrollY; home = at;
+    const list = J.items(), box = scroller(); home = [box, box.scrollTop];
     const things = list.length > 2 ? list.map(i => i.c) : [...document.querySelectorAll('h1,h2,h3,a[href],button')].filter(e => { const r = e.getBoundingClientRect(); return visible(e) && r.width > 60 && r.height > 14; }).slice(0, 60);
     const past = new Set();
     for (let i = 0; i < 14; i++) {
       if (off()) return;
-      if (i && i < 6) { scrollBy({ top: innerHeight * .16, behavior: 'smooth' }); await sleep(330); if (off()) return; }
+      if (i && i < 6) { box.scrollBy({ top: innerHeight * .16, behavior: 'smooth' }); await sleep(330); if (off()) return; }
       const e = things.find(e => { if (past.has(e) || !e.isConnected) return false; const r = e.getBoundingClientRect(), y = r.top + Math.min(r.height / 2, 160); return y > 90 && y < innerHeight - 60 && r.left >= 0 && r.right <= innerWidth + 2; });
       if (!e) { if (i > 5) return; continue; }
       past.add(e); const r = e.getBoundingClientRect(); await go(r.x + Math.min(r.width / 2, 170), r.top + Math.min(r.height / 2, 160), 380); await sleep(240);
     }
   };
   /** She is done: back to where the page was. */
-  J.rest = () => { turn++; if (home != null && Math.abs(scrollY - home) > 4) scrollTo({ top: home, behavior: calmly ? 'instant' : 'smooth' }); home = null; if (ptr) ptr.style.opacity = 0; };
+  J.rest = () => { turn++; if (home && Math.abs(home[0].scrollTop - home[1]) > 4) home[0].scrollTo({ top: home[1], behavior: calmly ? 'instant' : 'smooth' }); home = null; if (ptr) ptr.style.opacity = 0; };
   for (const k of ['wheel', 'pointerdown', 'keydown', 'touchmove']) addEventListener(k, e => { if (e.isTrusted) { turn++; touched++; home = null; } }, { capture: true, passive: true });
 
   /** A page that just opened: the pointer goes to the place where one would start, while Claude thinks. */
@@ -231,16 +256,23 @@ if (!window.__alice) window.__alice = (() => {
   J.find = (name, field) => {
     const want = plain(name); if (!want) return null;
     const pops = [...J.pops(), ...[...document.querySelectorAll('[role=listbox],[role=menu]')].filter(visible)], up = e => pops.some(p => p.contains(e));
-    let all = [...document.querySelectorAll(CTRL)].filter(e => visible(e) && !e.disabled && (!field || editable(e))).map(e => ({ e, t: plain(label(e) || e.innerText) }));
+    let all = [...document.querySelectorAll(CTRL)].filter(e => visible(e) && !e.disabled && e.getAttribute('aria-disabled') !== 'true' && e.getBoundingClientRect().width > 0 && (!field || editable(e))).map(e => ({ e, t: plain(label(e) || e.innerText) }));
     if (pops.length) all = [...all.filter(x => up(x.e)), ...all.filter(x => !up(x.e))];
-    const some = all.filter(x => ` ${x.t} `.includes(` ${want} `)), first = some[0]?.e;
-    return (all.find(x => x.t === want) || all.find(x => x.t.startsWith(want + ' ')))?.e || (first && some.every(x => first.contains(x.e) || x.e.contains(first)) ? first : null);
+    const some = all.filter(x => ` ${x.t} `.includes(` ${want} `)), first = some[0]?.e, parts = want.split(' ');
+    const loose = parts.length > 1 ? all.filter(x => { const w = x.t.split(' '); return w.length < 40 && parts.every(p => w.includes(p)); }).sort((a, b) => a.t.length - b.t.length) : [];
+    return (all.find(x => x.t === want) || all.find(x => x.t.startsWith(want + ' ')))?.e || (first && some.every(x => first.contains(x.e) || x.e.contains(first)) ? first : null) || (loose.length && (loose.length === 1 || loose[0].t.length < loose[1].t.length || loose[0].t === loose[1].t) ? loose[0].e : null);
   };
   /** The number of the control with that name. It may still be on its way, so it waits a moment. */
   J.has = async (name, field, from) => {
     if (from && !refs.length) base = from;
-    for (let i = 0; i < 14; i++) { const e = !leaving && J.find(name, field); if (e) return num(e); await sleep(150); }
-    return null;
+    // Pages redraw after a click. Something is only pressed once it is the same thing in the same place twice in a row.
+    let was = null, at = '';
+    for (let i = 0; i < 26; i++) {
+      const e = !leaving && J.find(name, field), r = e && e.getBoundingClientRect(), now = r ? [r.x, r.y, r.width].map(Math.round).join() : '';
+      if (e && e === was && now === at) return num(e);
+      was = e; at = now; await sleep(e ? 70 : 100);
+    }
+    return was ? num(was) : null;
   };
   /** The main list on a page, such as homes, products or articles. Empty when it isn't clear which list that is. */
   J.items = () => {
@@ -262,7 +294,7 @@ if (!window.__alice) window.__alice = (() => {
   J.read = (full, from) => {
     if (from && !refs.length) base = from;
     let count = 0;
-    const out = [], H = innerHeight, V = innerWidth, pops = J.pops(); let buf = '', size = 0, most = 9000, inside = null; const seen = new Set();
+    const out = [], H = innerHeight, V = innerWidth, pops = J.pops(); let buf = '', size = 0, most = 9000, inside = null; const seen = new Set(), told = new Set();
     const flush = () => { const t = clean(buf); buf = ''; if (t) { out.push(t.slice(0, 600)); size += t.length; } };
     // Something without a height of its own can still hold what is on screen, such as a pop-up at the end of the page
     const near = e => { if (full) return true; const r = e.getBoundingClientRect(); return r.height === 0 || r.width === 0 || r.bottom > -100 && r.top < H * 1.5 && r.right > 0 && r.left < V; };
@@ -276,7 +308,7 @@ if (!window.__alice) window.__alice = (() => {
       if (!contents && (n.getAttribute('aria-hidden') === 'true' && !n.matches(CTRL) && !behind(n) || !(n.checkVisibility?.({ visibilityProperty: true }) ?? true) || !near(n))) return;
       if (n.matches(CTRL)) {
         if (n.tagName === 'A' && n.href) { if (seen.has(n.href) && !label(n) && !clean(n.innerText)) return; seen.add(n.href); }
-        flush(); count++; const id = num(n);
+        flush(); count++; const id = num(n); told.add(n);
         const kind = n.isContentEditable || n.tagName === 'TEXTAREA' ? 'textbox' : n.getAttribute('role') || { A: 'link', BUTTON: 'button', SELECT: 'select', INPUT: n.type || 'input' }[n.tagName] || 'control';
         const name = label(n); let s = `[${id}] ${kind} ${name}`;
         // What a card says besides its name, such as the price
@@ -295,6 +327,16 @@ if (!window.__alice) window.__alice = (() => {
     for (const p of pops) { out.push('A pop-up is open in front of the page:'); inside = p; most = size + 2600; walk(p); flush(); }
     if (pops.length) out.push('The page behind it:');
     inside = null; most = size + 9000; walk(document.body); flush();
+    // Buttons, fields and page numbers that aren't on screen, so nobody has to go looking for them
+    if (!full) {
+      const far = [], had = new Set(), pages = /^(\d{1,3}|page \d+( of \d+)?|next|next page|previous|previous page|prev|older|newer|(load|show|see|view) (more|all).*|\u203a|\u00bb|>)$/i;
+      const rest = [...document.querySelectorAll(CTRL)].filter(e => !told.has(e) && !e.disabled).map(e => ({ e, l: label(e) || clean(e.innerText), link: e.tagName === 'A' || e.getAttribute('role') === 'link' })).filter(x => x.l && x.l.length <= 60);
+      const add = (x, k) => { if (far.length < 40 && !had.has(k) && visible(x.e)) { had.add(k); far.push(`[${num(x.e)}] ${x.l}`); } };
+      for (const x of rest) if (pages.test(x.l)) add(x, x.l);
+      // One of each kind is enough: twenty times "Next photo" says nothing
+      for (const x of rest) if (!x.link && !pages.test(x.l)) add(x, plain(x.l).replace(/\d+/g, '#').split(' ').slice(0, 2).join(' '));
+      if (far.length) out.push('Further on this page, off screen. These numbers work right away, without scrolling there: ' + far.join(' \u00b7 '));
+    }
     return { text: `${document.title} | ${location.href}\n${out.join('\n')}`, top: base + refs.length };
   };
 
@@ -328,7 +370,12 @@ if (!window.__alice) window.__alice = (() => {
         const go = J.press(t, k);
         if (k === 'Enter' && go && t.form) t.form.requestSubmit();
       }
-    } else if (a.action === 'scroll') { scrollBy({ top: (/up/i.test(a.text || '') ? -.85 : .85) * innerHeight, behavior: calmly ? 'instant' : 'smooth' }); await sleep(320); }
+    } else if (a.action === 'scroll') { 
+      const how = (a.text || '').toLowerCase(), box = scroller(), by = calmly ? 'instant' : 'smooth', slow = /slow|browse|through/.test(how);
+      if (/\btop\b/.test(how)) box.scrollTo({ top: 0, behavior: by }); else if (/bottom|\bend\b/.test(how)) box.scrollTo({ top: box.scrollHeight, behavior: by });
+      else if (!slow) box.scrollBy({ top: (/\bup\b/.test(how) ? -1 : 1) * (/little|bit|slight/.test(how) ? .4 : .85) * innerHeight, behavior: by });
+      await sleep(320); if (slow) setTimeout(drift, 0);
+    }
     else if (a.action === 'select') {
       await aim(el);
       const o = [...el.options].find(o => o.text.trim().toLowerCase() === (a.text || '').toLowerCase()) || [...el.options].find(o => o.text.toLowerCase().includes((a.text || '').toLowerCase()));

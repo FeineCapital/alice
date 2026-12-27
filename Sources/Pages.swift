@@ -206,13 +206,15 @@ final class Pages {
         return try await view(t, false, fresh: true)
     }
     /// The pointer goes over the page while Claude thinks, so it can be seen that she is on it.
-    private var strolling = false
+    private var strolling = false, drifting = false
     func stroll() {
-        guard on, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.app else { return }
+        guard on, !drifting, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.app else { return }
         strolling = true; Task { if let t = try? await active(), strolling { _ = try? await page(t, "stroll", secs: 2) } }
     }
     /// A site she just opened: the pointer is already on its way to the search field.
     func begin() { if on { Task { if let t = try? await active() { _ = try? await page(t, "ready", secs: 2) } } } }
+    /// "Stop": the page stands still.
+    func halt() { strolling = false; if on { Task { if let t = try? await active() { _ = try? await page(t, "halt", secs: 2) } } } }
     func rest() {
         guard strolling else { return }
         strolling = false; Task { if let t = try? await active() { _ = try? await page(t, "rest", secs: 2) } }
@@ -278,6 +280,8 @@ final class Pages {
                 }
             }
             a["name"] = nil
+            // A slow scroll for them to look at goes on after the job, so nothing else moves the page
+            drifting = a["action"] as? String == "scroll" && (a["text"] as? String ?? "").lowercased().contains("slow"); if drifting { strolling = false }
             var r = dict(try await page(t!, "act", [a.filter { $0.key != "tab" }]))
             // Approval stays tied to this tab
             if var c = r["confirm"] as? [String: Any], var then = c["then"] as? [String: Any], var args = then["args"] as? [String: Any] { args["tab"] = t!.id; then["args"] = args; c["then"] = then; r["confirm"] = c }

@@ -104,7 +104,7 @@ final class Tools {
         return out
     }
     /// When she last did anything, so an older look at the screen isn't trusted.
-    private(set) var acted = Date.distantPast, opened = Date.distantPast
+    private(set) var acted = Date.distantPast, opened = Date.distantPast, running = 0
 
     /// What the screen looks like after a step, so Claude doesn't have to ask for it separately. Nil when the step didn't happen.
     func look(after name: String, _ did: Any) async -> [[String: Any]]? {
@@ -133,7 +133,8 @@ final class Tools {
         // A quick command is over once it is pressed. Nobody reads the page after it.
         let short = !reads && (name == "page_act" || name == "press"); if short { pages.wanted = { false } }
         defer { if short { pages.wanted = nil } }
-        defer { acted = Date(); if name == "chrome" || name == "site" || name == "open_app" { opened = Date() } }
+        running += 1
+        defer { running -= 1; acted = Date(); if name == "chrome" || name == "site" || name == "open_app" { opened = Date() } }
         if ui.state == .working { ui.acting(name, a) }
         if name != "ask_user" && name != "fail" { Log.action("\(name) " + ["site", "action", "target", "query", "name", "person", "to", "url", "ref", "refs", "how", "dir", "label", "onto", "level", "delta", "minutes"].compactMap { k in a[k].map { "\(k)=\(($0 as? [Any])?.map { "\($0)" }.joined(separator: ",") ?? "\($0)")" } }.joined(separator: " ")) }
         defer {
@@ -306,6 +307,7 @@ final class Tools {
         var approved = false
         if let c = r["confirm"] as? [String: Any], let then = c["then"] as? [String: Any], let next = then["cmd"] as? String {
             try await ui.heardOut()      // never while they are still talking
+            if ui.saidMore { return "Not done: they said more while you were about to press this. Their words follow. Do it with all of it." }
             let to = c["to"] as? String ?? "", text = c["text"] as? String ?? "", verb = c["verb"] as? String ?? "Send"
             // Nothing written goes out here, it can be undone, and they said it themselves
             if text.isEmpty, Safety.askedFor(verb, said: ui.said) { Log.action("asked for: \(verb)") }

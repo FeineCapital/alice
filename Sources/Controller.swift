@@ -137,10 +137,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if talking || act != nil || reply != nil || state == .typing || state == .waiting { w = nil }
         else if bubble.writing { w = "Replying" }
         else if task != nil, let c = current, c.fast == nil, typist == nil {
-            let since = now.timeIntervalSince(max(spokeAt, c.at)), asked = Reply.asks(c.text) || c.text.split(separator: " ").count > 14
+            let since = now.timeIntervalSince(max(spokeAt, c.at)), question = Reply.asks(c.text) || c.text.split(separator: " ").count > 14
             if let l = looking { if now.timeIntervalSince(l.at) > 0.6 { w = l.word } else { return } }
-            else if since > (asked ? 1 : 1.6) { w = "Thinking" }
+            else if since > (question ? 1 : 1.6) { w = "Thinking" }
         }
+        // The step is over and she is working out the next one, so its word would be wrong by now
+        if w == nil, !talking, act != nil, reply == nil, state == .working, tools.running == 0, task != nil, current?.fast == nil, typist == nil, now.timeIntervalSince(max(tools.acted, spokeAt)) > 1.1 { w = "Thinking" }
         pill.feel(w, now: talking)
     }
     func headsUp(_ secs: Double) async throws {
@@ -217,7 +219,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pill.onSubmit = { [weak self] in self?.heard($0) }
         pill.onClick = { [weak self] in self?.dash.show() }
         // An answer shows while it is being written. Once she does something, the pill says it all, so her words wait until it is clear that they are more than "done".
-        brain.onWords = { [weak self] t in guard let s = self, s.task != nil, s.reply == nil, !s.worked, !s.stillTalking else { return }; s.looking = nil; s.bubble.type(t) }
+        brain.onWords = { [weak self] t in guard let s = self, s.task != nil, s.reply == nil, !s.worked, !s.stillTalking, !(s.speaking && Date().timeIntervalSince(s.spokeAt) < 3) else { return }; s.looking = nil; s.bubble.type(t) }
         brain.onStep = { [weak self] n in guard let s = self, s.reply == nil else { return }; if n == "web_search" { s.looking = ("Searching", Date()) }; s.bubble.settle() }
         bubble.onWrite = { [weak self] in self?.feel() }
         Notes.onChange = { [weak self] in self?.memory.reload() }
@@ -386,7 +388,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func cancelTask() {
         task?.cancel(); task = nil; jobs = []; current = nil; paused = false; typist = nil
-        bubble.hide()
+        bubble.hide(); tools.pages.halt()
         if let r = reply { reply = nil; r.resume(returning: nil) }
     }
 
@@ -431,7 +433,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// A short breath: whatever needs Claude starts now. If more words follow, she starts over with all of them.
     private func startEarly(_ id: Int, _ text: String) {
-        guard early.id != id || early.text != text && early.tries < 4, !Live.dangling(text) else { return }
+        guard early.id != id || early.text != text && early.tries < 60, !Live.dangling(text) else { return }
         var l = live
         guard l.feed(text, final: true).isEmpty, l.dictation == nil, !l.rest.isEmpty, !special(Live.key(l.done.isEmpty ? text : l.rest)) else { return }
         let tries = early.id == id ? early.tries + 1 : 1
@@ -469,10 +471,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let turnsBack = "^(?:oh |um |uh )?(?:no|nope|don['\u{2019}]?t|do not|wait|hold on|actually|cancel|never ?mind|stop|scratch that|not|instead|i mean|i meant)\\b"
     /// The sentences that make up the job she is on.
     private var pieces: [(id: Int, text: String)] = []
+    /// Claude has the request.
+    private var asked = false
     /// New words for a job that is already moving. They join it, and nothing starts over.
     private func joins(_ text: String) -> Bool {
         let part = utterance >= 0 && pieces.contains { $0.id == utterance }
-        guard task != nil, current != nil, current?.fast == nil, typist == nil, part || text.range(of: Self.turnsBack, options: [.regularExpression, .caseInsensitive]) == nil, brain.add(utterance, text) else { return false }
+        guard task != nil, current != nil, current?.fast == nil, typist == nil, part || text.range(of: Self.turnsBack, options: [.regularExpression, .caseInsensitive]) == nil, brain.add(utterance, text) || !asked else { return false }
         if part, let i = pieces.firstIndex(where: { $0.id == utterance }) { pieces[i].text = text } else { pieces.append((utterance, text)) }
         current?.text = pieces.map(\.text).joined(separator: " ")
         replaces = false; goesOn = false; bubble.hide(); Log.action("more was said, and it joined the job")
@@ -531,7 +535,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Self.blame.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil, let b = log.last(where: { $0.id != utterance || utterance < 0 }), Date().timeIntervalSince(b.at) < 90 { Bugs.save("The user said this was wrong", sentence: b.text); Log.action("a mistake was noted") }
         keep(text, utterance); Habits.doubt(text)
         let whole = Live.key(text), nothingYet = live.done.isEmpty
-        if nothingYet, Live.stops.contains(whole) || warning && ["no", "nope", "don't", "dont", "wait", "cancel", "keep it", "never mind", "nevermind", "no don't", "no stop", "no wait"].contains(whole) { if task != nil { Log.action("task stopped by user"); cancelTask(); rest(); pill.say("Stopped") } else { bubble.hide(); rest() }; return }
+        if nothingYet, Live.stops.contains(whole) || warning && ["no", "nope", "don't", "dont", "wait", "cancel", "keep it", "never mind", "nevermind", "no don't", "no stop", "no wait"].contains(whole) { if task != nil { Log.action("task stopped by user"); cancelTask(); rest(); pill.say("Stopped") } else { bubble.hide(); tools.pages.halt(); rest() }; return }
         if nothingYet, handing, Live.goOn.contains(whole) || Live.didIt.contains(whole) { handed = true; return }
         if nothingYet, task != nil, paused, Live.goOn.contains(whole) { paused = false; watch(); go(.working); return }
         if nothingYet, Live.updates.contains(whole) { updater.install(); if task == nil { rest() }; return }
@@ -617,7 +621,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             defer { watcher.cancel() }
             while !Task.isCancelled, !jobs.isEmpty {
                 let j = jobs.removeFirst()
-                current = j; pieces = [(j.id, j.text)]; act = nil; looking = nil; worked = false; did = false
+                current = j; pieces = [(j.id, j.text)]; asked = j.fast != nil; act = nil; looking = nil; worked = false; did = false
                 let problem = await perform(j); looking = nil
                 if Task.isCancelled { return }
                 if let problem { bubble.fail(problem) } else { bubble.settle() }
@@ -681,13 +685,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // What she had just asked, unless something from a page or a message could be in it
             let answers = Date().timeIntervalSince(answeredAt) < 180 && !tools.outsideLately ? question : nil
             if Date().timeIntervalSince(placed) > 2.5 { await lookAround() }
-            if sees.isEmpty, Brain.aboutPage(j.text) { sees = tools.shown(await sceneNow()) }
+            if sees.isEmpty, Brain.aboutPage(current?.text ?? j.text) { sees = tools.shown(await sceneNow()) }
             let native = place == nil ? await tools.windowName() : nil
             let where_ = place.map { ", page in front: \"\($0.title.prefix(120))\" (\($0.at.prefix(160)))" + ($0.others.isEmpty ? "" : ", other open sites: \($0.others.joined(separator: " "))") } ?? native.map { ", window: \"\($0.prefix(120))\"" } ?? ""
             let quiet = asks.suffix(3).contains(true) ? ", don't ask anything back this time" : ""
             let df = DateFormatter(); df.dateFormat = "EEE MMM d yyyy h:mm a"
             defer { tools.pages.rest() }
             if place != nil, Date().timeIntervalSince(tools.opened) < 9 { tools.pages.begin() }
+            // What they said meanwhile is simply part of it
+            if let c = current?.text, c != j.text, j.fast == nil { prompt = c + j.note }
+            asked = true
             let t = try await brain.run(prompt, context: "\(df.string(from: Date())), front app: \(front)\(where_)\(quiet)\(Answers.home.map { ", user's city: \($0.label)" } ?? "")\(site.map { ", current site: \($0)" } ?? ""), screen access: \(AX.canSee ? "on" : "off"), bypass permissions: \(autoSend ? "on" : "off")", sees: sees, tools: tools, checkpoint: checkpoint, heardOut: heardOut)
             let all = current?.text ?? j.text      // with what was added on the way
             if let t { Log.debug("answer: \(t)"); answeredAt = Date(); question = t.hasSuffix("?") ? t : nil; asks = (asks + [question != nil]).suffix(6) }
@@ -787,6 +794,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try Task.checkCancellation()
     }
 
+    var saidMore: Bool { brain.toldMore }
     /// Before a job ends: they may be in the middle of saying more.
     func heardOut() async throws {
         while speaking, Date().timeIntervalSince(spokeAt) < 4 { try await Task.sleep(nanoseconds: 40_000_000) }

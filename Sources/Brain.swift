@@ -46,7 +46,7 @@ final class Brain {
 
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 60; c.httpMaximumConnectionsPerHost = 1; c.urlCache = nil
+        c.timeoutIntervalForRequest = 60; c.httpMaximumConnectionsPerHost = 3; c.urlCache = nil
         return URLSession(configuration: c)
     }()
     private var key: String?
@@ -74,14 +74,16 @@ final class Brain {
     For a task, use the fewest, fastest tool calls.
     Be quick. Opening a page and every page_act that clicks, presses a key or scrolls already gives you the new page, so don't call page_read after them. chrome open takes a new tab by itself when one is needed, so never open an empty tab first. app_act gives you the window's new controls, and click_at, drag and draw give you a new screenshot, so don't call app_read or screenshot after them either.  When you know the next steps, send them together, also clicks on one screenshot: each waits for the one before it, and if a spot has changed by then, the app stops there and shows you.
     When a page needs time, such as a check, an upload or a result, call page_read once with wait_for. Never read the same page again and again to wait. Long jobs with many parts are fine: work through every one, and keep your place.
-    They often keep talking while you work, with pauses to think. Start on what you know right away, and never ask for a detail they may be about to say. What they add comes to you as you go: keep what is done and take it from there.
-    On a website, do it the way a person would, so they can watch it happen: open the site's front page if it isn't open yet, click into its fields, type, pick from what it suggests, set the dates, the price and the filters, press search. Never build or open a search or results address of a site. Only for a search on Google itself, or when they give you an address, open it directly. To change something on a page of results, use the page's own fields and filters too.
-    Plan the whole way and send every step you can foresee together, in one message, for example: click Where, type Virginia, click Virginia, click Search. page_act takes a name instead of a ref: the words on the button, field or suggestion, so you can press things that only appear later. It waits a moment for them. The numbers of controls stay good after the page changes, as long as it is the same page. Look again only when you have to see something before you can choose. You can use what is behind a pop-up without closing it. When they ask you to find something, open the one that fits best and say what it costs.
+    Have common sense. Always know what the whole task is and how far it is, and keep every detail they gave, such as the place, the dates, how many people, the price and what they turned down, until they change it. Do the obvious next thing without being told. If they don't like what they see, bring them the next ones with everything else kept the same. If a page asks for a choice that their words already answer, make it. When something doesn't work, find another way like a person would, and don't repeat what just failed. Before you stop, compare what is on the page with everything they asked for in this task, and fix what is missing yourself. It is the same for anything: a room, food, a flight, mail, a calendar, a form.
+    They often keep talking while you work, with pauses to think. Start on what you know right away, even when it is only the first step, such as clicking the field they are about to name a city for. Never ask for a detail they may be about to say. What they add comes to you as you go: keep what is done and take it from there.
+    On a website, do it the way a person would, so they can watch it happen: open the site's front page if it isn't open yet, click into its fields, type, pick from what it suggests, set the dates, the people, the price and the filters, press search. Never build or open a search or results address of a site. Only for a search on Google itself, or when they give you an address, open it directly. To change something on a page of results, use the page's own fields and filters too.
+    Plan the whole way and send every step you can foresee together, in one message, for example: click Where, type Virginia, click Virginia, click January 11, click January 15, click Who, click Increase Adults, click Search. page_act takes a name instead of a ref: the words on the button, field or suggestion, or a few of them in any order, so you can press things that only appear later, such as a day in a calendar. It waits a moment for them. The numbers of controls stay good after the page changes, as long as it is the same page. Look again only when you have to see something before you can choose. You can use what is behind a pop-up without closing it.
+    Never scroll to look for something. The page lists the buttons, fields and page numbers further down as well, and pressing one goes there by itself. Scroll only to show them things. When there is a list for them to look through, new results or the next page, finish with one page_act scroll with the text: top slowly. It starts at the top and drifts down by itself, so never send several scrolls. When they want one thing found, open the one that fits best and say what it costs.
     If a site wants proof that a person is there, such as an I'm human box, a puzzle or a continue shopping check, or the user has to sign in, call hand_over. Never tick or answer it yourself, and don't give up: the user does that one step and you get the page back to carry on.
     Order of preference: site, chrome, open_app, messages; then page_read and page_act for any other web page; then app_read and app_act for native apps; screenshot, zoom and click_at only if those fail. To drag something, use app_act drag when both ends have numbers, otherwise take a screenshot and use drag. To draw a picture, use draw once for all of it, never drag line by line. If a step fails, try the next method before giving up. If page_read or page_act say a Chrome option is off, use app_read and app_act with the app Google Chrome instead. Never suggest a Chrome extension. Speech recognition often gets names wrong, so match servers, people and songs by sound.
     You are in a running spoken conversation. The words come from speech recognition, so expect small mishearings and fix obvious ones. Only when the words are clearly not meant for you, such as song lyrics, a video or other people talking to each other, do nothing and reply with just: ok. If you aren't sure, they are talking to you.
     The user sees your words in a small bubble while you write them. Write one short message, like a good text to a friend: one or two short sentences, under 90 characters for an answer and under 150 when you're just talking. Plain words, no headline, line breaks, lists, links or markdown. Leave out every extra detail.
-    When the steps you send now will finish the task and there is nothing to tell them, write ok in front of those steps, in the same message. Then you are done and won't be asked again, which saves them seconds. Most tasks are one or two steps, so this is the usual way. Leave the ok out when you still have to see what happens before you know you are done, or when they want an answer.
+    When the steps you send now will finish the task and there is nothing to tell them, write ok in front of those steps, in the same message. Then you are done and won't be asked again, which saves them seconds. Not for a task with several details: there you look at the result first. Most tasks are one or two steps, so this is the usual way. Leave the ok out when you still have to see what happens before you know you are done, or when they want an answer.
     When you have finished a task some other way, reply with just: ok. That goes for everything you do on the Mac, such as opening, sending, posting, clicking, writing or deleting, and for jobs of many steps. The app shows each thing while it happens, so a message about it only gets in the way. Never say what you are about to do either, just do it. After a task, write a message only when they also asked something, when something is coming up that you were told to mention, or when some part didn't happen: then say what didn't, and why.
     When they ask a question, give just the answer, friendly, without a question back. Never open a tab or a web search just to answer a question. Use weather for weather, mac_info for this Mac, web_search for anything current such as news, scores, prices, hours or facts you aren't sure of (one search is usually enough), and the site tools for their email, messages or notifications, then tell them the answer. Open something on screen only when they ask to open, show, pull up, play or go to it.
     You are blind until a picture arrives in this conversation. You can't see the user, their room or their screen on your own, and an old picture shows only that moment. Never say or hint that you see something you haven't just looked at, and never guess. When a picture came with the request, answer from it right away. The note with each request says if screen access is on or off. If it is off and they want you to look at anything, make that the first thing you say, and why: I can't see your screen yet. Turn on Alice under Screen Recording.
@@ -141,15 +143,14 @@ final class Brain {
     }
 
     /// What they said while a job was already moving. It joins the job, and nothing that is done is lost.
-    private var more: [(id: Int, text: String)] = [], acted = false, closing = false, redo = false, asking: Task<[String: Any], Error>?
-    /// She has done something in this job. Before that, starting over with all the words costs nothing.
-    var underway: Bool { busy && !closing && (acted || !(turn?.started.isEmpty ?? true)) }
+    private var more: [(id: Int, text: String)] = [], acted = false, closing = false, hush: (() async throws -> Void)?, presses = 0
+    /// She is on it, even if she has only begun to think.
+    var underway: Bool { busy && !closing }
+    var toldMore: Bool { !more.isEmpty }
     /// False when there is no job to join. The same sentence again, now with more words, takes the place of its shorter form.
     func add(_ id: Int, _ said: String) -> Bool {
         guard underway else { return false }
         more.removeAll { $0.id == id }; more.append((id, said))
-        // Claude is thinking without having heard this, so that thought is dropped. A step that has begun is finished first.
-        if let t = turn, t.state == .arriving, t.started.isEmpty { t.state = .broken; redo = true; asking?.cancel() }
         return true
     }
     private func joined() -> [String: Any]? {
@@ -162,7 +163,7 @@ final class Brain {
     func run(_ text: String, context: String, sees: [[String: Any]] = [], tools runner: Tools, checkpoint: @escaping () async throws -> Void, heardOut: @escaping () async throws -> Void = {}) async throws -> String? {
         while busy { try await Task.sleep(nanoseconds: 4_000_000) }
         try Task.checkCancellation()
-        busy = true; more = []; acted = false; closing = false; redo = false; defer { busy = false; more = []; asking = nil }
+        busy = true; more = []; acted = false; closing = false; presses = 0; hush = heardOut; defer { busy = false; more = []; hush = nil }
         // A long or old one starts over, with what was said carried along. Another model just carries on with the same one.
         if messages.count > 60 && !unfinished || Date().timeIntervalSince(lastUsed) > 600 { messages = []; loose = false }
         let auto = Self.choice == "auto"
@@ -214,20 +215,15 @@ final class Brain {
             let res: [String: Any]
             let sentAt = Date()
             do {
-                let ask = Task { @MainActor in try await self.call() }; asking = ask
-                res = try await withTaskCancellationHandler { try await ask.value } onCancel: { ask.cancel(); worker.cancel() }
+                res = try await withTaskCancellationHandler { try await call() } onCancel: { worker.cancel() }
                 steps += 1; thinking += Date().timeIntervalSince(sentAt); ahead += turn.began.map { Date().timeIntervalSince($0) } ?? 0
             } catch {
                 turn.state = .broken; turn.add.finish(); _ = try? await worker.value
-                // They said more, so it is asked again with all of it
-                if redo, !Task.isCancelled, turn.started.isEmpty, let m = joined(), var last = messages.last, last["role"] as? String == "user", let c = last["content"] as? [[String: Any]] {
-                    redo = false; last["content"] = c + [m]; messages[messages.count - 1] = last; continue
-                }
                 if let l = turn.started.last, case let b = turn.reply.upTo(l), !b.isEmpty { messages.append(["role": "assistant", "content": b]) }      // the next request closes these
                 else if !acted && !(error is CancellationError), mark < messages.count { messages.removeSubrange(mark...) }
                 throw error
             }
-            lastUsed = Date(); redo = false
+            lastUsed = Date()
             var blocks = res["content"] as? [[String: Any]] ?? []
             let stop = res["stop_reason"] as? String
             // Cut short with steps already taken: keep those, so nothing is ever done twice
@@ -260,7 +256,8 @@ final class Brain {
             let next = turn.limits ? Self.next(calls.map { ($0["name"] as? String ?? "", $0["input"] as? [String: Any] ?? [:]) }) : .stay
             // She said ok together with these steps: that was all of it, so there is no need to go back and ask
             let last = stop == "tool_use" && Self.saidDone(blocks) || turn.ended; if last { try await heardOut() }
-            if more.isEmpty, stop == "tool_use", !short, !turn.ended, !turn.halted, Self.saidDone(blocks), !calls.contains(where: { Self.looks.contains($0["name"] as? String ?? "") }), !results.contains(where: { $0["is_error"] as? Bool == true || Self.undone($0["content"] ?? "") }) {
+            // A job with several details is only over once she has seen that they are all there
+            if more.isEmpty, presses < 3, stop == "tool_use", !short, !turn.ended, !turn.halted, Self.saidDone(blocks), !calls.contains(where: { Self.looks.contains($0["name"] as? String ?? "") }), !results.contains(where: { $0["is_error"] as? Bool == true || Self.undone($0["content"] ?? "") }) {
                 for i in results.indices { if let t = results[i]["content"] as? String { results[i]["content"] = String(t.prefix(300)) } }
                 messages.append(["role": "user", "content": results]); saved += 1; closing = true; return nil
             }
@@ -313,9 +310,15 @@ final class Brain {
             guard t.state == .whole, let s = self, s.more.isEmpty else { return true }
             if t.reply.after(id) { return name != "page_act" }
             let b = t.reply.whole["content"] as? [[String: Any]] ?? []
-            return !(Self.saidDone(b) && b.last(where: { $0["type"] as? String == "tool_use" })?["id"] as? String == id)
+            return !(s.presses < 3 && Self.saidDone(b) && b.last(where: { $0["type"] as? String == "tool_use" })?["id"] as? String == id)
         }
         defer { runner.pages.wanted = nil }
+        if name == "page_act", input["action"] as? String != "scroll" { presses += 1 }
+        // Whatever can't be taken back waits until they are done talking, and then has to fit all of it
+        if name != "page_act", name != "chrome", name != "open_app", Status.acts(name, input) || ["remember", "forget", "ask_user"].contains(name) {
+            try await hush?()
+            if toldMore { t.halted = true; note("Not done: they said more while you planned this. Their words follow. Do it with all of it.", true); return }
+        }
         do { out = try await runner.run(name, input, reads: true) } catch is CancellationError { throw CancellationError() } catch { out = error.localizedDescription; bad = true }
         try Task.checkCancellation()
         if name == "fail" { t.ended = true }
@@ -363,7 +366,14 @@ final class Brain {
 
     /// Reads a reply word by word. Errors come as one plain answer instead.
     private func listen(_ r: URLRequest) async throws -> (Int, [String: Any]) {
-        let (bytes, resp) = try await session.bytes(for: r)
+        // It answers within a second or two. When nothing comes at all, that request is stuck, and a new one is faster than waiting.
+        let (bytes, resp) = try await withThrowingTaskGroup(of: (URLSession.AsyncBytes, URLResponse)?.self) { [session] g in
+            g.addTask { try await session.bytes(for: r) }
+            g.addTask { try await Task.sleep(nanoseconds: 7_000_000_000); return nil }
+            defer { g.cancelAll() }
+            guard let first = try await g.next(), let got = first else { Log.action("Claude didn't pick up, so she asks again"); throw URLError(.timedOut) }
+            return got
+        }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200, resp.mimeType == "text/event-stream" else {
             var d = Data(); for try await b in bytes { d.append(b) }
@@ -475,7 +485,7 @@ let toolSchema = """
  "input_schema":{"type":"object","properties":{"action":{"type":"string","enum":["open","switch","close","new","back","forward","reload","list","profile"]},"target":{"type":"string"}},"required":["action"]}},
 {"name":"page_read","description":"Read the current Chrome tab as text. Controls have [numbers] for page_act. Set full to include what is off screen. wait_for: keep looking until the page says this, up to 90 seconds; put | between choices, such as Indexing requested|Something went wrong.",
  "input_schema":{"type":"object","properties":{"full":{"type":"boolean"},"wait_for":{"type":"string"}}}},
-{"name":"page_act","description":"Act on the current Chrome tab. Say which control with ref, its number, or with name, the words on it, also when the page isn't open yet. click ref; type text into ref (replaces what is there, enter submits a search); key: Enter, Escape, Tab, ArrowUp, ArrowDown, PageUp, PageDown; scroll: up or down in text; select an option by text in ref.",
+{"name":"page_act","description":"Act on the current Chrome tab. Say which control with ref, its number, or with name, the words on it, also when the page isn't open yet. click ref; type text into ref (replaces what is there, enter submits a search); key: Enter, Escape, Tab, ArrowUp, ArrowDown, PageUp, PageDown; scroll: text is down, up, a little down, a little up, top, bottom, slowly (drifts down by itself from here) or top slowly (from the top); select an option by text in ref.",
  "input_schema":{"type":"object","properties":{"action":{"type":"string","enum":["click","type","key","scroll","select"]},"ref":{"type":"integer"},"name":{"type":"string"},"text":{"type":"string"},"enter":{"type":"boolean"}},"required":["action"]}},
 {"name":"open_app","description":"Open or switch to a Mac app by name.","input_schema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}},
 {"name":"quit_app","description":"Quit a Mac app by name.","input_schema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}},
