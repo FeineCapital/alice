@@ -58,7 +58,7 @@ A copy you build can also repair itself: say "fix it" after something goes wrong
 | "How many fingers am I holding up?" | Opens Photo Booth, looks, and answers |
 | "Turn off" | The microphone shuts off completely. Control+J brings Alice back |
 
-Click Alice in the menu bar and her dashboard opens, with everything on one page. The notch and the app icon open it too. **Thinking** is Faster or Smarter. Faster answers about twice as fast and costs about twice as much, so it starts on Smarter.
+Click Alice in the menu bar and her dashboard opens, with everything on one page. The notch and the app icon open it too. **Thinking** is Faster or Smarter. Faster is quick and costs about half as much. Smarter is better at hard, long tasks, and that is where it starts.
 
 ## What leaves your Mac
 

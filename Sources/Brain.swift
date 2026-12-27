@@ -7,17 +7,18 @@ struct Failure: LocalizedError { let msg: String; init(_ m: String) { msg = m };
 final class Brain {
     /// In plain words, since nobody should have to know the names of models.
     static let models = [("Faster", faster), ("Smarter", smarter)]
-    /// What is picked in the settings. Smarter until they choose, because Faster costs about twice as much.
+    /// What is picked in the settings, and Smarter until they choose.
     #if TESTCLI
     static var choice = ProcessInfo.processInfo.environment["MODEL"] ?? "claude-opus-5-6"
     #else
     static var choice: String {
-        get { UserDefaults.standard.string(forKey: "model").flatMap { m in models.first { $0.1 == m }?.1 } ?? smarter }      // also when it is one that is no longer offered
+        get { picked(UserDefaults.standard.string(forKey: "model")) }
         set { UserDefaults.standard.set(newValue, forKey: "model") }
     }
     #endif
-    /// Written as model/fast: Claude at its fast speed.
-    static let faster = "claude-opus-5-5/fast", smarter = "claude-opus-5-6"
+    static let faster = "claude-sonnet-5-6", smarter = "claude-opus-5-6"
+    /// Whoever chose Faster keeps Faster, also when another Claude is behind it now. Written as model/fast is a Claude at its fast speed, for twice the price.
+    static func picked(_ m: String?) -> String { m?.hasSuffix("/fast") == true ? faster : models.first { $0.1 == m }?.1 ?? smarter }
     /// The model for the request that is running. A change in the settings counts from the next one.
     private var now = Brain.choice
     private static let looks: Set<String> = ["page_read", "app_read", "screenshot", "zoom", "hand_over"], hands: Set<String> = ["page_act", "app_act", "click_at", "drag", "draw"]
@@ -185,11 +186,11 @@ final class Brain {
         messages.append(["role": "user", "content": content])
 
         var steps = 0, thinking = 0.0, pictures = 0, ahead = 0.0, saved = 0; let t0 = Date(); Watch.screen.forget()      // the live view starts with the first picture she takes herself
+        let began = Spend.total
         defer {
             AX.goHome(); Watch.screen.stop()
-            if steps > 1 || saved > 0 { Log.action(String(format: "took %.1fs: %d steps, Claude %.1fs, %d pictures, %.1fs ahead%@", Date().timeIntervalSince(t0), steps, thinking, pictures, ahead, saved > 0 ? ", done right away" : "")) }
+            if steps > 1 || saved > 0 { Log.action(String(format: "took %.1fs: %d steps, Claude %.1fs, %d pictures, %.1fs ahead%@, $%.3f with %@", Date().timeIntervalSince(t0), steps, thinking, pictures, ahead, saved > 0 ? ", done right away" : "", max(0, Spend.total - began), now)) }
         }
-        let began = Spend.total
         did = []
         var asked = Spend.total
         for step in 1...600 {

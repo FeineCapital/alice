@@ -143,7 +143,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               { row("Answer to \u{201C}Alice\u{201D}", self.wake, tip: "Her name starts a conversation. After that she just listens. Off means only the hotkey starts it.") },
               { row("Hotkey", self.hotkey, tip: "Click to change it.") }])
         let second = y
-        card("Working", [{ row("Thinking", self.models, tip: "Faster answers about twice as fast and costs about twice as much.") },
+        card("Working", [{ row("Thinking", self.models, tip: "Faster is quick and costs about half as much. Smarter is for hard, long tasks.") },
               { row("Bypass permissions", self.auto, tip: "Say it once and she does it, with nothing to click. Buying still needs you to say yes.") },
               { row("Claude key", chip("Change", #selector(self.key))) },
               { row("Cost this month", NSView(), value: self.spend, tip: "An estimate. The Claude Console has the real bill.") }])

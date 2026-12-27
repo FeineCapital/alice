@@ -120,7 +120,7 @@ final class Fixer {
                 ["type": "text", "text": code, "cache_control": ["type": "ephemeral"]],
                 ["type": "text", "text": "Bug reports, newest first:\n\n\(bugs)"]]]]
             for _ in 0..<4 {
-                let r = try await brain.post(["max_tokens": 32000, "output_config": ["effort": "medium"], "system": Self.system, "tools": [Self.tool], "messages": messages], timeout: 400)
+                let r = try await brain.post(["model": Brain.smarter, "max_tokens": 32000, "output_config": ["effort": "medium"], "system": Self.system, "tools": [Self.tool], "messages": messages], timeout: 400)
                 let blocks = r["content"] as? [[String: Any]] ?? []
                 guard r["stop_reason"] as? String == "tool_use", let call = blocks.first(where: { $0["type"] as? String == "tool_use" }), let i = call["input"] as? [String: Any] else { return "I couldn't work out a fix. The report is saved." }
                 let summary = (i["summary"] as? String ?? "").prefix(300)

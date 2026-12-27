@@ -48,6 +48,8 @@ import AppKit
         ok(Brain.answer([["type": "text", "text": "Let me look."], ["type": "server_tool_use", "id": "a"], ["type": "web_search_tool_result", "tool_use_id": "a"], ["type": "text", "text": "They won "], ["type": "text", "text": "24 to 10.", "citations": [["url": "https://www.espn.com/x"]]]]) == "They won 24 to 10.\nFrom espn.com.", "search answer")
         ok(Brain.answer([["type": "text", "text": "Ok."]]) == nil && Brain.answer([["type": "text", "text": "Okay so it's Friday."]]) != nil && Brain.unfinishedSearch([["type": "server_tool_use", "id": "a"]]), "answer text")
         f("turn off the music", "site pause media"); ok(Live.offs.contains("turn off") && !Live.goodbyes.contains("turn off") && !Live.offs.contains("turn off the music"), "turn off phrases")
+        ok(Brain.picked("claude-opus-5-5/fast") == Brain.faster && Brain.picked(Brain.faster) == Brain.faster && Brain.picked(Brain.smarter) == Brain.smarter && Brain.picked(nil) == Brain.smarter && Brain.picked("claude-old") == Brain.smarter, "Faster stays Faster")
+        ok(abs(Spend.cost(Brain.faster, ["output_tokens": 1000, "cache_creation_input_tokens": 10000, "cache_read_input_tokens": 100000]) - 0.045) < 1e-9, "cost of Faster")
         ok(abs(Spend.cost("claude-opus-5-6", ["input_tokens": 1000, "output_tokens": 500, "cache_read_input_tokens": 10000, "server_tool_use": ["web_search_requests": 1]]) - 0.026) < 1e-9, "cost")
         ok(Live.settings.contains(Live.key("Open your settings.")), "settings phrase"); f("open settings", "open_app settings")
         func woken(_ s: String) -> String? { Listener.wake.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)).flatMap { Range($0.range, in: s) }.map { String(s[$0.upperBound...]) } }
