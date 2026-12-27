@@ -1,0 +1,30 @@
+Pictures in the demo. Names, places and prices in it are made up.
+
+Homes and the palm trees are CC0 (public domain):
+sofa.webp  https://www.rawpixel.com/image/5964986/big-sofa-classic-interior
+pool.webp  https://www.rawpixel.com/image/5962388/free-public-domain-cc0-photo
+miami.webp  https://www.rawpixel.com/image/3094534/free-photo-image-miami-beach-florida
+shore.webp  https://www.rawpixel.com/image/3094717/free-photo-image-aerial-view-america-atlantic-ocean
+terrace.webp  https://www.rawpixel.com/image/5924623/photo-image-public-domain-plants-blue
+brick.webp  https://stocksnap.io/photo/house-interior-NF6P1OX124
+kitchen.webp  https://www.rawpixel.com/image/5924472/photo-image-public-domain-kitchen-room
+bath.webp  https://www.rawpixel.com/image/6043329/photo-image-public-domain-room-interior
+savannah.webp  https://stocksnap.io/photo/piano-keyboard-41AG8AS7OG
+chicago.webp  https://www.rawpixel.com/image/6035273/photo-image-frames-public-domain-house
+keylargo.webp  https://www.rawpixel.com/image/6024590/photo-image-public-domain-house-palm-tree
+sandiego.webp  https://www.rawpixel.com/image/5922237/photo-image-public-domain-house-kitchen
+orleans.webp  https://stocksnap.io/photo/dining-room-DYTXNUKGP2
+charleston.webp  https://stocksnap.io/photo/couch-furniture-TQNWBTLHLY
+palms.webp  https://www.rawpixel.com/image/3285162/free-photo-image-palm-tree-sunset-trees
+
+Video pictures are from Unsplash, free to use under https://unsplash.com/license:
+yt-rain.webp  Riley Briggs, https://unsplash.com/photos/cSe3oKQ03OQ
+yt-mountains.webp  Go Wild, https://unsplash.com/photos/V0yAek6BgGk
+yt-dinner.webp  Webvilla, https://unsplash.com/photos/hv1MrBzGGNY
+yt-desk.webp  Galymzhan Abdugalimov, https://unsplash.com/photos/ICW6QYOcdlg
+yt-city.webp  Thanun Buranapong, https://unsplash.com/photos/JbeBraLha7U
+yt-vinyl.webp  Luke Chesser, https://unsplash.com/photos/pFqrYbhIAXs
+yt-street.webp  Matthew Skinner, https://unsplash.com/photos/t05kfHeygbE
+yt-cafe.webp  Luke Chesser, https://unsplash.com/photos/KR2mdHJ5qMg
+
+The faces (face-*.webp) were made for Alice.

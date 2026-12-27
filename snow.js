@@ -2,7 +2,7 @@
 // Runs from December to February. Add ?snow to the address to see it any time. Take out this file and its script tag to remove it.
 {
 const winter = [11, 0, 1].includes(new Date().getMonth()) || /[?&]snow\b/.test(location.search)
-const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, dark = matchMedia('(prefers-color-scheme:dark)')
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
 const saved = (() => { try { return localStorage.getItem('snow') } catch { return null } })()
 if (winter) start(saved ? saved === 'on' : !calm)
 
@@ -42,7 +42,7 @@ function start(on) {
     W = document.documentElement.clientWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, W < 700 ? 1.75 : 2)
     if (sky.width !== Math.round(W * dpr) || sky.height !== Math.round(H * dpr)) { sky.width = Math.round(W * dpr); sky.height = Math.round(H * dpr) }
     const sy = scrollY, page = document.body.getBoundingClientRect().bottom + sy
-    bands = [...document.querySelectorAll('header,section.band,footer,nav')].map(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e).backgroundColor.match(/[\d.]+/g)?.map(Number) || []; const clear = c.length > 3 && c[3] === 0; return { a: r.top + sy, b: r.bottom + sy, light: clear ? !dark.matches : c[0] * .3 + c[1] * .59 + c[2] * .11 > 195 } })
+    bands = [...document.querySelectorAll('header,section.band,footer,nav')].map(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e).backgroundColor.match(/[\d.]+/g)?.map(Number) || []; const clear = c.length > 3 && c[3] === 0; return { a: r.top + sy, b: r.bottom + sy, light: clear ? false : c[0] * .3 + c[1] * .59 + c[2] * .11 > 195 } })
     shades = [...document.querySelectorAll('.mac,.card,.get,.wait .shape')].map(e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, a: r.top + sy, b: r.bottom + sy } })
     for (const d of drifts) {
       let x = 0, y = page, w = W, round = 0
@@ -81,7 +81,7 @@ function start(on) {
     if (flow) { let push = 0; for (let i = 0; i < n - 1; i++) { const s = (h[i] - h[i + 1]) / COL, q = s * (5 + 150 * clamp(Math.abs(s) - .22, 0, .7)) * dt / COL; h[i] += push - q; push = q; if (Math.abs(q) > most) most = Math.abs(q) } h[n - 1] += push }
     d.moving = most / dt; d.dirty = true
   }
-  const lightAt = (y, x = -1) => !shades.some(s => x > s.l && x < s.r && y > s.a && y < s.b) && (bands.find(b => y >= b.a && y < b.b)?.light ?? !dark.matches)
+  const lightAt = (y, x = -1) => !shades.some(s => x > s.l && x < s.r && y > s.a && y < s.b) && (bands.find(b => y >= b.a && y < b.b)?.light ?? false)
 
   // Flat, slightly warm white with a little grain in it, like paper
   const grain = tone => {
@@ -276,7 +276,7 @@ function start(on) {
   button.onclick = () => set(!want, true)
   document.addEventListener('visibilitychange', wake)
   find(); let again = 0; const redo = () => { clearTimeout(again); again = setTimeout(() => { if (want) { measure(); const n = many(); while (flakes.length < n) flakes.push(flake(false)); flakes.length = n } }, 60) }
-  new ResizeObserver(redo).observe(document.body); addEventListener('resize', redo); dark.addEventListener('change', redo); document.fonts?.ready.then(redo)
+  new ResizeObserver(redo).observe(document.body); addEventListener('resize', redo); document.fonts?.ready.then(redo)
   set(on)
   if (/[?&]snow=test\b/.test(location.search)) window.snow = { get drifts() { return drifts }, get balls() { return balls }, get flakes() { return flakes }, get bits() { return bits }, deep(k = 1) { for (const d of drifts) d.h = d.goal.map(v => v * k) } }
 }
