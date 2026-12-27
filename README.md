@@ -11,8 +11,8 @@ A voice assistant for your Mac. Say "Alice", then keep talking. She stays with y
 - **Works in Chrome with nothing to install there:** YouTube, SoundCloud, Gmail, X, Discord, and any other page.
 - **Answers in a small bubble:** weather, battery, scores, whatever you ask.
 - **Does the easy things by herself.** Opening things, tabs, folders, volume, sums and timers run on your Mac without Claude, so they are instant and free.
-- **Remembers what matters.** Mention that your brother can't eat peanuts and she notes it down, on your Mac. Read or delete her notes in settings.
-- **Asks before anything goes out.** Every message, post, delete or payment shows you the exact text and who it goes to, and waits for your OK. Turn on **Bypass permissions** in settings and she does what you tell her right away, with nothing to click. Say "stop" and she stops. Buying something still needs you to say yes. Reposts, likes and bookmarks happen as soon as you ask for them, since each one can be undone. She never types passwords or card numbers.
+- **Remembers what matters.** Mention that your brother can't eat peanuts and she notes it down, on your Mac. Read or delete her notes in her dashboard.
+- **Asks before anything goes out.** Every message, post, delete or payment shows you the exact text and who it goes to, and waits for your OK. Turn on **Bypass permissions** in her dashboard and she does what you tell her right away, with nothing to click. Say "stop" and she stops. Buying something still needs you to say yes. Reposts, likes and bookmarks happen as soon as you ask for them, since each one can be undone. She never types passwords or card numbers.
 - **Leaves "I am a human" checks to you.** When a site wants a real person, Alice asks you for that one click, then carries on.
 - **Light.** A small native Swift app that sits near zero CPU while it waits. Speech is recognized on your Mac.
 
@@ -28,7 +28,7 @@ Alice is free. You pay Anthropic for what you use with your key. You need a Mac 
 
 One of the steps turns on Chrome's View > Developer > Allow JavaScript from Apple Events. While that is on, any app you allow to control Chrome can read and click on your pages.
 
-When a new version is out, Alice shows **Update** in settings. One click installs it and restarts her. She only accepts versions with the same signature as the one you have.
+When a new version is out, Alice shows **Update** in her dashboard. One click installs it and restarts her. She only accepts versions with the same signature as the one you have.
 
 ### Build it yourself
 
@@ -52,13 +52,13 @@ A copy you build can also repair itself: say "fix it" after something goes wrong
 | "What's the weather tomorrow?" | Answers in the bubble |
 | "Repost this" | Reposts the post in front of you. "Undo the repost" takes it back |
 | "When I say calendar, I mean Google Calendar" | Remembers it, and every command follows it from then on |
-| "Remember that I take the train to work" | Keeps it for next time. See or change it all in settings, under Memory |
+| "Remember that I take the train to work" | Keeps it for next time. See or change it all in her dashboard |
 | "My brother can't eat peanuts" | She notes it down by herself and thinks of it later. "Forget about my brother" takes it out |
 | "That's wrong" | Saves what happened as a report on your Mac, so it can be fixed |
 | "How many fingers am I holding up?" | Opens Photo Booth, looks, and answers |
 | "Turn off" | The microphone shuts off completely. Control+J brings Alice back |
 
-Click the notch, the dot or the app icon for settings. **Thinking** is Faster or Smarter. Faster answers about twice as fast and costs about twice as much, so it starts on Smarter.
+Click Alice in the menu bar and her dashboard opens, with everything on one page. The notch and the app icon open it too. **Thinking** is Faster or Smarter. Faster answers about twice as fast and costs about twice as much, so it starts on Smarter.
 
 ## What leaves your Mac
 

@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import ServiceManagement
 
 @MainActor
-final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class Controller: NSObject, NSApplicationDelegate {
     enum State { case idle, listening, typing, working, paused, waiting }
     enum Decision { case approved, cancelled, edit(String) }
 
@@ -14,7 +14,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var welcome = Welcome(self)
     private(set) lazy var report = Report(self)
     private(set) lazy var updater = Updater(self)
-    let memory = MemoryWindow()
+    let memory = MemoryCards()
     private(set) lazy var dash = Dashboard(self)
     var talking: Bool { session }
     private(set) var state = State.idle
@@ -76,7 +76,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The only way the microphone is ever switched on.
     private func mic(_ m: Listener.Mode) { ear.set(micOff ? .off : m) }
 
-    /// "Bypass permissions": what the user tells her to do happens without a second question. Off until they turn it on in settings; Alice has no way to change it.
+    /// "Bypass permissions": what the user tells her to do happens without a second question. Off until they turn it on in the dashboard; Alice has no way to change it.
     #if TESTCLI
     var autoSend = ProcessInfo.processInfo.environment["HANDS"] != nil      // each test has its own, also when they run side by side
     #else
@@ -98,7 +98,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// One word for a whole job, not one for each step.
     func acting(_ tool: String, _ a: [String: Any]) {
         guard Status.acts(tool, a) else { let w = Status.word(tool, a); looking = w == Status.plain ? nil : (w, Date()); return }
-        looking = nil; let step = Status.word(tool, a), own = current.flatMap { $0.fast == nil ? Status.guess($0.text) : nil }.flatMap { Status.vague.contains($0) ? nil : $0 }
+        dash.leave(); looking = nil; let step = Status.word(tool, a), own = current.flatMap { $0.fast == nil ? Status.guess($0.text) : nil }.flatMap { Status.vague.contains($0) ? nil : $0 }
         switch act?.from {
         case nil: put(own ?? step, own == nil ? .step : .job); watch()
         case .job, .end: break
@@ -163,11 +163,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        // Opened by hand: show the settings. Started at login: stay quiet.
+        // Opened by hand: show the dashboard. Started at login: stay quiet.
         let e = NSAppleEventManager.shared().currentAppleEvent
         let atLogin = e?.eventID == AEEventID(kAEOpenApplication) && e?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         setup()
-        if firstRun || CommandLine.arguments.contains("--tour") { welcome.show() } else if !atLogin { dash.show() }
+        if firstRun || CommandLine.arguments.contains("--tour") { welcome.show() } else if !atLogin, !CommandLine.arguments.contains("--quiet") { dash.show() }
     }
     /// Two copies would both hear every word and answer at once. The newer one stays; when they match, the one opened last.
     private func onlyOne() {
@@ -201,8 +201,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     #if TESTCLI
     func welcomed2() { wakeOK = true; rest() }
+    func pressOff() { micOff = true }
     #endif
-    @objc private func openDash() { dash.show() }
+    @objc private func openDash() { dash.toggle() }
+    /// Where her icon is in the menu bar.
+    var icon: NSRect? { item?.button?.window?.frame }
     func summonMic(on: Bool) {
         if !on { turnOff(); return }
         guard micOff else { return }
@@ -226,7 +229,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pill.onEsc = { [weak self] in self?.esc() }
         ear.onLive = { [weak self] in self?.spoken($0, $1, stable: $2 > 0, settled: $2 > 1) }
         ear.onText = { [weak self] in self?.spokenEnd($0, $1) }
-        ear.onLevel = { [weak self] in if $0 > 0 { self?.voiceAt = Date() }; self?.pill.hear(CGFloat($0)) }
+        ear.onLevel = { [weak self] in if $0 > 0 { self?.voiceAt = Date() }; self?.pill.hear(CGFloat($0)); self?.dash.hear(CGFloat($0)) }
         ear.onWake = { [weak self] in self?.woke() }
         ear.onTimeout = { [weak self] in self?.timedOut() }
         ear.onError = { [weak self] in self?.trouble($0) }
@@ -247,7 +250,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defaults.set(true, forKey: "loginSet")
         updater.start()
         // The old switch only covered chats. The new one does more, so nobody gets it without choosing it.
-        if defaults.bool(forKey: "autoSend"), defaults.object(forKey: "handsFree") == nil { defaults.removeObject(forKey: "autoSend"); bubble.show("I'm asking before I send again.\nBypass permissions in settings skips that.", autoHide: 12) }
+        if defaults.bool(forKey: "autoSend"), defaults.object(forKey: "handsFree") == nil { defaults.removeObject(forKey: "autoSend"); bubble.show("I'm asking before I send again.\nBypass permissions in my dashboard skips that.", autoHide: 12) }
         #if !TESTCLI
         if !Self.beside(Bundle.main.bundleURL) { onlyOne() }
         #endif
@@ -341,7 +344,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func listen() {
-        bubble.hide()
+        bubble.hide(); dash.leave()
         if micOff { Log.action("microphone on"); micOff = false }
         session = true
         pill.show(.listening)
@@ -356,7 +359,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func woke() {
         guard state != .waiting, !micOff else { return }
         session = true
-        bubble.hide()
+        bubble.hide(); dash.leave()
         brain.warmUp()
         rest()      // the recognizer is already running, so the same sentence keeps flowing
     }
@@ -921,42 +924,19 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         e.submenu = em; main.addItem(e); NSApp.mainMenu = main
         #if !TESTCLI
         let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let menu = NSMenu(); menu.delegate = self; i.menu = menu
+        // One click opens the dashboard, with either button. There is no menu in between.
+        i.button?.target = self; i.button?.action = #selector(openDash); i.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item = i; showIcon()
         #endif
     }
 
-    func menuNeedsUpdate(_ m: NSMenu) {
-        m.removeAllItems()
-        func add(_ t: String, _ s: Selector, on: Bool? = nil, rep: Any? = nil, to: NSMenu? = nil) { let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; i.representedObject = rep; if let on { i.state = on ? .on : .off }; (to ?? m).addItem(i) }
-        add(micOff ? "Turn on (\(hotkeyName))" : session ? "Turn off" : "Listen (\(hotkeyName))", #selector(summon)); add("Type", #selector(typeMode)); add("Settings...", #selector(openDash))
-        m.addItem(.separator())
-        add("Wake word \"Alice\"", #selector(toggleWake), on: wakeOn)
-        add("Change hotkey...", #selector(changeHotkey))
-        let mm = NSMenu(), mi = NSMenuItem(title: "Thinking", action: nil, keyEquivalent: "")
-        for (t, id) in Brain.models { add(t, #selector(pickModel(_:)), on: Brain.choice == id, rep: id, to: mm) }
-        mi.submenu = mm; m.addItem(mi)
-        add("Claude API key...", #selector(newKey))
-        add(tools.pages.on ? "Chrome control: on" : "Turn on Chrome control...", #selector(chromeControl), on: tools.pages.on)
-        let pm = NSMenu(), pi = NSMenuItem(title: "Permissions", action: nil, keyEquivalent: "")
-        for (t, p) in [("Microphone", "Microphone"), ("Speech Recognition", "SpeechRecognition"), ("Accessibility", "Accessibility"), ("Screen Recording", "ScreenCapture"), ("Full Disk Access", "AllFiles"), ("Automation", "Automation"), ("Contacts", "Contacts")] { add(t, #selector(openPrivacy(_:)), rep: p, to: pm) }
-        pi.submenu = pm; m.addItem(pi)
-        add("Start at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
-        if Fixer.canFix, fixer.ready != nil || !Bugs.open().isEmpty { add(fixer.ready != nil ? "Install fix..." : "Fix saved bugs", #selector(fixBugs)) }
-        add("Bug reports", #selector(openBugs))
-        add("Action log", #selector(openLog))
-        m.addItem(.separator())
-        add("Quit Alice", #selector(quit))
-    }
-
+    var fixReady: Bool { fixer.ready != nil }
     @objc func toggleWake() {
         wakeOn.toggle()
         if wakeOn { micOff = false }
         Task { if wakeOn, let e = await Listener.authorize() { bubble.fail(e) } else { wakeOK = true }; if state == .idle { rest() } }
     }
-    @objc private func pickModel(_ i: NSMenuItem) { Brain.choice = i.representedObject as! String }
     @objc func newKey() { if Keychain.ask() != nil { brain.forgetKey() } }
-    @objc private func openPrivacy(_ i: NSMenuItem) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(i.representedObject as! String)")!) }
     @objc func openBugs() { NSWorkspace.shared.open(Bugs.folder) }
     @objc func openLog() { NSWorkspace.shared.open(Log.url) }
     @objc func toggleLogin() {

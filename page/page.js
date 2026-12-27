@@ -8,6 +8,8 @@ if (!window.__alice) window.__alice = (() => {
   const IFDRAFT = /\b(post|reply|tweet|comment|share|forward|save|update|done|ok|yes|continue|next|create|add|invite)\b/i;
   // The same words when they mean something harmless: a day in a calendar, a way to sort, a list of past orders, a filter that is taken off
   const HARMLESS = /\bcheck-?\s?out (date|day|time)s?\b|\b(sort|order) by\b|\bsort order\b|\border (history|status|details)\b|\b(your|my|past|recent|previous|all|view|track) orders?\b|\bremove (this |all |the )?(filters?|dates?)\b|\bremove filter\b|\bpay (later|over time) (info|details)\b/gi;
+  // Whatever names a day, or both ends of a stay, is about dates. "Check out" in it has nothing to do with paying.
+  const DATED = /\bcheck-?\s?in\b|\b(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.? \d|\d (?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\badd dates?\b/i;
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const split = s => (s || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ');
   const visible = e => e.checkVisibility ? e.checkVisibility({ visibilityProperty: true, opacityProperty: false }) && e.getClientRects().length > 0 : e.getClientRects().length > 0;
@@ -48,7 +50,9 @@ if (!window.__alice) window.__alice = (() => {
   };
 
   J.risk = el => {
-    const l = split([label(el), el.getAttribute('data-testid'), el.getAttribute('data-tooltip'), el.id].join(' ')).replace(HARMLESS, ' ');
+    const l = split([label(el), el.getAttribute('data-testid'), el.getAttribute('data-tooltip'), el.id].join(' ')).replace(HARMLESS, ' ').replace(/\bcheck-?\s?out\b/gi, m => DATED.test(label(el)) ? ' ' : m);
+    // Ticking or picking something can be undone. What makes it count is a button of its own.
+    if (el.matches('[role=checkbox],[role=radio],[role=tab],[role=option],input[type=checkbox],input[type=radio]')) return false;
     const form = el.closest('form'), submits = (el.type === 'submit' || el.type === 'image') && form && ![...form.elements].some(isSearch) && form.elements.length > 1;
     const button = el.tagName !== 'A' || el.getAttribute('role') === 'button';
     if (ALWAYS.test(l) && (button || /\b(delete|remove|pay|buy|unsubscribe)\b/i.test(l))) return true;

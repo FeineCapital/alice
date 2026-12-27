@@ -75,7 +75,7 @@ enum Style {
 
 /// A flat surface with a hairline edge.
 class Slab: NSView {
-    enum Kind { case none, card, panel, well, paper }
+    enum Kind { case none, card, panel, well, paper, ground }
     var kind = Kind.none { didSet { needsDisplay = true } }
     var radius: CGFloat = 12 { didSet { needsDisplay = true } }
     convenience init(_ k: Kind, _ radius: CGFloat, _ r: NSRect = .zero) { self.init(frame: r); kind = k; self.radius = radius }
@@ -86,6 +86,7 @@ class Slab: NSView {
         case .panel: Style.box(bounds, radius, Style.paper)
         case .well: Style.box(bounds, radius, Style.well)
         case .paper: Style.paper.setFill(); bounds.fill()
+        case .ground: Style.well.setFill(); bounds.fill()
         }
     }
 }
@@ -231,6 +232,8 @@ final class Toggle: Sliding {
 final class Chip: Sliding {
     static let inset: CGFloat = 3, height: CGFloat = 34
     var filled = false { didSet { needsDisplay = true } }
+    /// The main thing to press on a page.
+    var big = false { didSet { needsDisplay = true } }
     var name = "" { didSet { title = name; needsDisplay = true } }
     init(_ t: String, _ target: AnyObject?, _ sel: Selector) {
         super.init(frame: .zero)
@@ -245,23 +248,60 @@ final class Chip: Sliding {
     override func draw(_ r: NSRect) {
         let b = bounds.insetBy(dx: Self.inset, dy: Self.inset), a = max(amount, isHighlighted ? 1 : 0)
         func mix(_ x: NSColor, _ y: NSColor, _ f: CGFloat) -> NSColor { let u = x.usingColorSpace(.sRGB)!, v = y.usingColorSpace(.sRGB)!; return u.blended(withFraction: f, of: v) ?? u }
-        Style.box(b, 8, filled ? mix(Style.ink, Style.soft, a * 0.35) : mix(Style.card, Style.hover, a), border: !filled)
-        Self.center(name, in: b, filled ? Style.paper : Style.ink)
+        Style.box(b, big ? 10 : 8, filled ? mix(Style.ink, Style.soft, a * 0.35) : mix(Style.card, Style.hover, a), border: !filled)
+        Self.center(name, in: b, filled ? Style.paper : Style.ink, big ? Style.sans(14, .medium) : Self.font)
     }
-    static func center(_ t: String, in b: NSRect, _ c: NSColor) {
+    static func center(_ t: String, in b: NSRect, _ c: NSColor, _ font: NSFont = font) {
         let l = NSAttributedString(string: t, attributes: [.foregroundColor: c, .font: font]), s = l.size()
         l.draw(at: NSPoint(x: (b.midX - s.width / 2).rounded(), y: b.midY - s.height / 2))
     }
     override var focusRingMaskBounds: NSRect { bounds.insetBy(dx: Self.inset, dy: Self.inset) }
-    override func drawFocusRingMask() { Style.round(focusRingMaskBounds, 8).fill() }
+    override func drawFocusRingMask() { Style.round(focusRingMaskBounds, big ? 10 : 8).fill() }
 }
 
-/// A quiet text button for the footer.
+/// A quiet text button, for the welcome screens.
 final class TextLink: NSButton {
     init(_ t: String, _ target: AnyObject?, _ sel: Selector) { super.init(frame: .zero); isBordered = false; self.target = target; action = sel; title = t; font = Style.sans(12); contentTintColor = Style.soft; sizeToFit() }
     required init?(coder: NSCoder) { fatalError() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+}
+
+/// A quiet line in the sidebar: a small picture and a word or two.
+final class SideLink: Sliding {
+    static let height: CGFloat = 34
+    private let symbol: String
+    init(_ t: String, _ symbol: String, _ target: AnyObject?, _ sel: Selector) {
+        self.symbol = symbol; super.init(frame: .zero)
+        isBordered = false; self.target = target; action = sel; title = t
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func mouseEntered(with e: NSEvent) { slide(to: 1, 0.12) }
+    override func mouseExited(with e: NSEvent) { slide(to: 0, 0.2) }
+    override func draw(_ r: NSRect) {
+        let a = max(amount, isHighlighted ? 1 : 0), from = Style.soft.usingColorSpace(.sRGB)!, c = from.blended(withFraction: a, of: Style.ink.usingColorSpace(.sRGB)!) ?? from
+        if a > 0 { Style.card.withAlphaComponent(a).setFill(); Style.round(bounds, 8).fill() }
+        if let i = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 13.5, weight: .regular).applying(.init(paletteColors: [c]))) {
+            i.draw(in: NSRect(x: 20 - i.size.width / 2, y: bounds.midY - i.size.height / 2, width: i.size.width, height: i.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        let l = NSAttributedString(string: title, attributes: [.foregroundColor: c, .font: Style.sans(13.5)]); l.draw(at: NSPoint(x: 38, y: bounds.midY - l.size().height / 2))
+    }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { Style.round(bounds, 8).fill() }
+}
+
+private func slimKnob(_ r: NSRect) { Style.off.setFill(); Style.round(r, 2).fill() }      // out here, because a scroller has a Style of its own
+/// A thin, quiet scroll bar, the same whatever the Mac is set to.
+final class SlimScroller: NSScroller {
+    override class var isCompatibleWithOverlayScrollers: Bool { self == SlimScroller.self }
+    override class func scrollerWidth(for c: NSControl.ControlSize, scrollerStyle: NSScroller.Style) -> CGFloat { 12 }
+    override func drawKnobSlot(in r: NSRect, highlight: Bool) {}
+    override func drawKnob() { let k = rect(for: .knob); slimKnob(NSRect(x: bounds.maxX - 8, y: k.minY + 3, width: 4, height: max(12, k.height - 6))) }
+}
+extension NSScrollView {
+    /// Clear, with the thin bar only while it is of use.
+    func slim() { drawsBackground = false; borderType = .noBorder; verticalScroller = SlimScroller(); hasVerticalScroller = true; autohidesScrollers = true; scrollerStyle = .overlay }
 }
 
 /// Equal choices in one groove, with a tile that slides to the chosen one.

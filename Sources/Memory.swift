@@ -36,14 +36,14 @@ enum Memory {
         guard !isSecret(t) else { throw Failure("I don't keep passwords or card numbers.") }
         var all = facts
         if all.contains(where: { $0.lowercased() == t.lowercased() }) { return }
-        guard all.count < most else { throw Failure("My memory is full. Take something out in settings.") }
+        guard all.count < most else { throw Failure("My memory is full. Take something out in my dashboard.") }
         all.append(t); facts = all
         guard facts.contains(String(t.prefix(240)).trimmingCharacters(in: .whitespaces)) else { throw Failure("I couldn't save that. Try again.") }
     }
     /// Takes out what matches every word that matters. Nothing is taken out when that isn't clear.
     static func drop(_ about: String) throws {
         let hits = matches(about, facts)
-        guard hits.count == 1 else { throw Failure(hits.isEmpty ? "I don't have anything about that." : "That fits \(hits.count) things. Take it out in settings, under Memory.") }
+        guard hits.count == 1 else { throw Failure(hits.isEmpty ? "I don't have anything about that." : "That fits \(hits.count) things. Take it out in my dashboard.") }
         facts = facts.filter { $0 != hits[0] }
     }
     static func matches(_ about: String, _ list: [String]) -> [String] {
@@ -131,19 +131,6 @@ enum Memory {
     }
 }
 
-/// A white brain on Alice's clay dot.
-private final class BrainDot: NSView {
-    override func draw(_ r: NSRect) {
-        guard let g = NSGraphicsContext.current?.cgContext else { return }
-        g.addPath(Style.blob(bounds)); g.setFillColor(Style.clay.cgColor); g.fillPath()
-        let c = NSImage.SymbolConfiguration(pointSize: bounds.width * 0.5, weight: .medium).applying(.init(paletteColors: [Style.white]))
-        guard let i = NSImage(systemSymbolName: "brain", accessibilityDescription: nil)?.withSymbolConfiguration(c) else { return }
-        i.draw(in: NSRect(x: bounds.midX - i.size.width / 2, y: bounds.midY - i.size.height / 2, width: i.size.width, height: i.size.height))
-    }
-}
-
-private final class Pane: Slab { override var isFlipped: Bool { true } }
-
 /// One of her notes: the day, the words, and a way to take it out.
 private final class NoteRow: NSView {
     private let id: Int
@@ -164,58 +151,47 @@ private final class NoteRow: NSView {
 }
 private final class Stack: NSView { override var isFlipped: Bool { true } }
 
-/// What she knows: the notes she keeps by herself, and the user's standing orders, which can be typed here.
+/// What she knows: the notes she keeps by herself, and the user's standing orders, which can be typed here. Two cards in the dashboard.
 @MainActor
-final class MemoryWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
-    private var window: NSWindow?
-    private let text = NSTextView(), list = Stack(), none = NSTextField(wrappingLabelWithString: "Nothing yet. Tell her about your day and she\u{2019}ll keep what matters.")
+final class MemoryCards: NSObject, NSTextViewDelegate {
+    private let text = NSTextView(), list = Stack(), none = NSTextField(wrappingLabelWithString: "Nothing yet. Tell her about your day and she\u{2019}ll keep what matters."), like = NSTextField(labelWithString: "Like: when I say calendar, I mean Google Calendar")
     private var scroll: NSScrollView?
-    func show() {
-        if window == nil { build() }
-        reload()
-        NSApp.activate(ignoringOtherApps: true); window?.makeKeyAndOrderFront(nil); window?.orderFrontRegardless()
+    private func card(_ size: NSSize, _ doc: NSView) -> (Slab, NSScrollView) {
+        let b = Slab(.card, 12, NSRect(origin: .zero, size: size)), s = NSScrollView(frame: b.bounds.insetBy(dx: 2, dy: 2))
+        s.slim()
+        doc.frame = NSRect(origin: .zero, size: s.contentSize); s.documentView = doc; b.addSubview(s); return (b, s)
     }
-    /// Something was added or taken out while the window is open.
+    /// Her notes, the newest first.
+    func notes(_ size: NSSize) -> NSView {
+        let (b, s) = card(size, list); scroll = s
+        none.font = Style.sans(14); none.textColor = Style.soft; none.isSelectable = false; none.frame = NSRect(x: 14, y: size.height - 52, width: size.width - 28, height: 40); b.addSubview(none)
+        fill(Notes.all); return b
+    }
+    /// How they want things done, one line each.
+    func orders(_ size: NSSize) -> NSView {
+        let b = card(size, text).0, para = NSMutableParagraphStyle(); para.paragraphSpacing = 7
+        // Shows what goes here until something does. A click goes through it to the text.
+        like.font = Style.sans(14); like.textColor = Style.soft; like.frame = NSRect(x: 13, y: size.height - 31, width: size.width - 26, height: 18); b.addSubview(like, positioned: .below, relativeTo: nil); like.isHidden = !text.string.isEmpty
+        text.isVerticallyResizable = true; text.autoresizingMask = [.width]; text.textContainer?.widthTracksTextView = true
+        text.drawsBackground = false; text.isRichText = false; text.font = Style.sans(14); text.textColor = Style.ink; text.insertionPointColor = Style.clay; text.defaultParagraphStyle = para; text.typingAttributes = [.font: Style.sans(14), .foregroundColor: Style.ink, .paragraphStyle: para]
+        text.textContainerInset = NSSize(width: 8, height: 11); text.delegate = self; text.setAccessibilityLabel("Standing orders")
+        return b
+    }
+    /// Something was added or taken out.
     func reload() {
-        guard window != nil else { return }
-        let t = Memory.facts.joined(separator: "\n"); if text.string != t, window?.firstResponder !== text { text.string = t }
-        fill(Notes.all)
+        guard scroll != nil else { return }
+        let t = Memory.facts.joined(separator: "\n"); if text.string != t, text.window == nil || text.window?.firstResponder !== text { text.string = t }
+        like.isHidden = !text.string.isEmpty; fill(Notes.all)
     }
     private func fill(_ notes: [Notes.Note]) {
         guard let s = scroll else { return }
         list.subviews.forEach { $0.removeFromSuperview() }
         var y: CGFloat = 0; let w = s.contentSize.width
-        for n in notes.reversed() { let r = NoteRow(n, width: w); r.setFrameOrigin(NSPoint(x: 0, y: y)); list.addSubview(r); y += r.frame.height }      // the newest first
+        for n in notes.reversed() { let r = NoteRow(n, width: w); r.setFrameOrigin(NSPoint(x: 0, y: y)); list.addSubview(r); y += r.frame.height }
         list.frame = NSRect(x: 0, y: 0, width: w, height: max(y, s.contentSize.height)); none.isHidden = !notes.isEmpty
     }
-    @discardableResult
-    func build(sample: String? = nil, notes: [Notes.Note]? = nil) -> NSView {
-        let W: CGFloat = 460, m: CGFloat = 24, H: CGFloat = 610, v = Pane(frame: NSRect(x: 0, y: 0, width: W, height: H)); v.kind = .paper
-        func label(_ s: String, _ f: NSFont, _ c: NSColor, _ y: CGFloat, _ h: CGFloat) { let l = NSTextField(wrappingLabelWithString: s); l.font = f; l.textColor = c; l.isSelectable = false; l.frame = NSRect(x: m - 2, y: y, width: W - m * 2 + 4, height: h); v.addSubview(l) }
-        func box(_ y: CGFloat, _ h: CGFloat, _ doc: NSView) -> NSScrollView {
-            let b = Slab(.card, 10, NSRect(x: m, y: y, width: W - m * 2, height: h)); v.addSubview(b)
-            let s = NSScrollView(frame: NSRect(x: 2, y: 2, width: b.frame.width - 4, height: h - 4)); s.drawsBackground = false; s.hasVerticalScroller = true; s.autohidesScrollers = true; s.scrollerStyle = .overlay; s.borderType = .noBorder
-            s.documentView = doc; b.addSubview(s); return s
-        }
-        v.addSubview(BrainDot(frame: NSRect(x: m, y: 6, width: 38, height: 38)))
-        let t = NSTextField(labelWithString: "Memory"); t.font = Style.serif(25, .medium); t.textColor = Style.ink; t.frame = NSRect(x: m + 48, y: 9, width: 200, height: 32); v.addSubview(t)
-        label("Her notes", Style.sans(15, .medium), Style.ink, 58, 20)
-        label("What she picked up from you, by herself.", Style.sans(13), Style.soft, 78, 18)
-        list.frame = NSRect(x: 0, y: 0, width: W - m * 2 - 4, height: 240); scroll = box(104, 244, list)
-        none.font = Style.sans(14); none.textColor = Style.soft; none.isSelectable = false; none.frame = NSRect(x: m + 14, y: 116, width: W - m * 2 - 28, height: 40); v.addSubview(none)
-        label("Your standing orders", Style.sans(15, .medium), Style.ink, 366, 20)
-        label("How you want things done, one per line. Type here, or just tell her.", Style.sans(13), Style.soft, 386, 18)
-        text.frame = NSRect(x: 0, y: 0, width: W - m * 2 - 4, height: 116); text.isVerticallyResizable = true; text.autoresizingMask = [.width]; text.textContainer?.widthTracksTextView = true
-        let para = NSMutableParagraphStyle(); para.paragraphSpacing = 7
-        text.drawsBackground = false; text.isRichText = false; text.font = Style.sans(14); text.textColor = Style.ink; text.insertionPointColor = Style.clay; text.defaultParagraphStyle = para; text.typingAttributes = [.font: Style.sans(14), .foregroundColor: Style.ink, .paragraphStyle: para]
-        text.textContainerInset = NSSize(width: 8, height: 10); text.delegate = self; text.setAccessibilityLabel("Standing orders"); _ = box(412, 120, text)
-        label("Both stay on this Mac and go to Claude with what you ask. Passwords, codes and card numbers are never kept.", Style.sans(12), Style.soft, 546, 34)
-        let w = NSWindow(contentRect: v.frame, styleMask: [.titled, .closable], backing: .buffered, defer: true)
-        w.title = "Memory"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.backgroundColor = Style.paper; w.isReleasedWhenClosed = false; w.delegate = self; w.level = .floating; w.collectionBehavior = [.moveToActiveSpace]
-        w.contentView = v; w.center(); window = w
-        if let sample { text.string = sample }
-        if let notes { fill(notes) }
-        return v
-    }
-    func textDidChange(_ n: Notification) { Memory.facts = text.string.components(separatedBy: "\n").filter { !Memory.isSecret($0) } }
+    func textDidChange(_ n: Notification) { like.isHidden = !text.string.isEmpty; Memory.facts = text.string.components(separatedBy: "\n").filter { !Memory.isSecret($0) } }
+    #if TESTCLI
+    func pretend(_ orders: String, _ notes: [Notes.Note]) { text.string = orders; like.isHidden = !orders.isEmpty; fill(notes) }
+    #endif
 }

@@ -214,11 +214,11 @@ final class Tools {
                 Memory.facts = []; Notes.clear()
             } else {
                 let mine = Notes.about(s("about"))
-                guard mine.count + Memory.matches(s("about"), Memory.facts).count <= 1 else { throw Failure("That fits several things. Take it out in settings, under Memory.") }
+                guard mine.count + Memory.matches(s("about"), Memory.facts).count <= 1 else { throw Failure("That fits several things. Take it out in my dashboard.") }
                 if let n = mine.first { Notes.remove(n.id) } else { try Memory.drop(s("about")) }
             }
             Notes.dropHeld(); ui.memory.reload(); ui.pill.say("Forgotten"); return "Forgotten."
-        case "memory": ui.memory.show(); return "Opened."
+        case "memory": ui.dash.show(); return "Opened."
         case "messages": return try await messages(s("action"), s("person"), s("text"))
         case "app_read":
             let ax = ax, app = s("app"); Task { await ax.watch() }; return try await off { try ax.read(app.isEmpty ? nil : app) }

@@ -127,7 +127,7 @@ final class Welcome: NSObject, NSWindowDelegate {
             ("quote.bubble.fill", "Say \u{201C}Alice\u{201D} to start", "Then just keep going. No need to repeat her name."),
             ("stop.circle.fill", "Say \u{201C}stop\u{201D} to cancel", "Or press Escape twice."),
             ("power", "Say \u{201C}turn off\u{201D} when you\u{2019}re done", "\(c.hotkeyName) brings her back."),
-            ("gearshape.fill", "Click the notch for settings", "Or open the Alice app again.")])
+            ("gearshape.fill", "Click Alice in the menu bar", "Everything is there on one page.")])
 
         // Frame
         let v = Page(frame: NSRect(x: 0, y: 0, width: Self.W, height: Self.H)); v.kind = .paper

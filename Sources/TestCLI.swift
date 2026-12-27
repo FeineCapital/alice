@@ -89,7 +89,7 @@ import AppKit
         f("message the chat I'm running late", "claude", site: "discord"); f("play something I'd like", "claude", site: "youtube"); f("play my usual", "claude", site: "youtube"); f("forget about the chat", "forget the chat")
         f("play something just like this", "site play something just like this youtube", site: "youtube"); f("open YouTube", "chrome open youtube"); f("play the chatty song", "site play the chatty song youtube", site: "youtube")
         live("open YouTube and play something I'd like", 1, "play something I'd like")
-        let w = MemoryWindow(); w.build(); w.reload(); try? Memory.add("My dog is Rex"); w.reload(); w.textDidChange(Notification(name: NSText.didChangeNotification)); ok(Memory.facts.count == 3 && Memory.facts.last == "My dog is Rex", "said while the window is open: \(Memory.facts)")
+        let w = MemoryCards(); _ = w.orders(NSSize(width: 400, height: 200)); _ = w.notes(NSSize(width: 400, height: 300)); w.reload(); try? Memory.add("My dog is Rex"); w.reload(); w.textDidChange(Notification(name: NSText.didChangeNotification)); ok(Memory.facts.count == 3 && Memory.facts.last == "My dog is Rex", "said while the window is open: \(Memory.facts)")
         Memory.facts = []; f("message them I'm running late", "site send discord I'm running late", site: "discord")
         // Her own notes: no codes, right days, changed instead of doubled, and told when they matter
         for t in ["my password is hunter2", "the garage code is 4417", "my pin is 9921", "the wifi password is blue horse", "my card is 4111 1111 1111 1111", "my social is 123-45-6789", "the verification code is 88213", "4417 is the gate code"] { ok(Notes.isPrivate(t), "never noted: \(t)") }
@@ -102,7 +102,7 @@ import AppKit
         Notes.now = { noon.addingTimeInterval(40 * 86400) }; ok(!Notes.told("hi", fresh: true).contains("gym"), "notes: over is over"); Notes.now = { noon }
         let sam = Notes.all[1].id; Notes.put(#"{"add":[],"change":[{"id":\#(sam),"text":"Brother Sam is allergic to all nuts.","until":null}],"drop":[]}"#); ok(Notes.all.count == 2 && Notes.about("sam nuts").count == 1 && Notes.about("the gym pass").count == 1, "notes: changed, not doubled")
         Notes.remove(sam); ok(Notes.all.count == 1 && Notes.about("sam").isEmpty, "notes: deleted"); Notes.dropHeld(); f("show me your notes", "memory "); f("open notes", "open_app notes"); f("forget about the gym pass", "forget the gym pass")
-        let mw = MemoryWindow(); let mv = mw.build(); Notes.onChange = { mw.reload() }; mw.reload()
+        let mw = MemoryCards(); let mv = mw.notes(NSSize(width: 400, height: 300)); Notes.onChange = { mw.reload() }; mw.reload()
         func crosses(_ v: NSView) -> [NSButton] { v.subviews.flatMap { s in (s as? NSButton).map { [$0] } ?? crosses(s) }.filter { $0.toolTip == "Delete this note" } }
         let had = Notes.all.count, x = crosses(mv); x.first?.performClick(nil); ok(x.count == had && had > 0 && Notes.all.count == had - 1 && crosses(mv).count == had - 1, "notes: the cross deletes one, \(x.count) \(had)"); Notes.onChange = nil
         Notes.heard("open youtube", after: nil); Notes.heard("the garage code is 4417 my friend", after: nil); Notes.heard("My cousin's name is Anna", after: nil); Notes.heard("March 9th", after: "When is her birthday?"); ok(Notes.waiting.count == 2, "notes: only what could matter: \(Notes.waiting)"); Notes.dropHeld(); Notes.clear(); Notes.now = { Date() }
@@ -577,19 +577,21 @@ import AppKit
             let w = Welcome(c), v = w.build()
             for i in 0..<5 { w.turn(to: i); snap(v, "\(a[1])/w\(i).png") }
             w.turn(to: 0, scene: 1); snap(v, "\(a[1])/w5.png"); w.turn(to: 0, scene: 2); snap(v, "\(a[1])/w6.png"); exit(0)
-        case "memory":  // memory FILE [dark]: her notes and the standing orders
-            NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
-            let kept: [(String, String?)] = [("Got a free 30-day gym pass with a new bike.", "2027-01-25"), ("Brother Sam is allergic to peanuts.", nil), ("Sam is flying in on Sunday, January 3.", "2027-01-03"), ("Works at a design agency now, started this week and likes the team so far.", nil), ("Daughter wants roller skates for her birthday on March 9.", nil)]
-            let rows = kept.enumerated().map { Notes.Note(id: $0.offset, text: $0.element.0, said: "2026-12-2\($0.offset + 2)", until: $0.element.1) }
-            snap(c.memory.build(sample: "\u{201C}The chat\u{201D} means #general in Lighthouse\nWhen I say calendar, I mean Google Calendar", notes: env["EMPTY"] != nil ? [] : rows), a[1]); exit(0)
         case "report":
             NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
             for l in ["heard \"play some drake\"", "site site=youtube action=play query=drake", "chrome action=open target=https://secret.example", "failed: No contact named Sam", "page_act action=click ref=4"] { Log.debug(l); _ = l }
             let r = Report(c); snap(r.build(sample: "I asked for a song and it opened two tabs."), a[1])
             Task { _ = await Report.post(try? JSONSerialization.data(withJSONObject: Report.body("Test @everyone", "Sam", Report.details(said: false)), options: [.sortedKeys]), to: Report.address!); exit(0) }
-        case "dash":
+        case "dash":    // dash FILE [dark], with EMPTY=1 for someone new, SIZE=1100x700 for another screen
             NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
-            Answers.home = nil; c.setup(); if let v = env["UPDATE"] { c.updater.pretend(v) }; let v = c.dash.build(); c.dash.refresh(); snap(v, a[1]); exit(0)
+            let kept: [(String, String?)] = [("Got a free 30-day gym pass with a new bike.", "2027-01-25"), ("Brother Sam is allergic to peanuts.", nil), ("Sam is flying in on Sunday, January 3.", "2027-01-03"), ("Works at a design agency now, started this week and likes the team so far.", nil), ("Daughter wants roller skates for her birthday on March 9.", nil)]
+            let rows = kept.enumerated().map { Notes.Note(id: $0.offset, text: $0.element.0, said: "2026-12-2\($0.offset + 2)", until: $0.element.1) }
+            Answers.home = nil; c.setup(); if let v = env["UPDATE"] { c.updater.pretend(v) }
+            let z = env["SIZE"].map { $0.components(separatedBy: "x").compactMap(Double.init) }, t0 = Date(), v = c.dash.build(z.map { NSSize(width: $0[0], height: $0[1]) } ?? Dashboard.full); print(String(format: "built in %.0f ms", Date().timeIntervalSince(t0) * 1000))
+            if env["OFF"] != nil { c.pressOff() }
+            if env["EMPTY"] == nil { c.memory.pretend("\u{201C}The chat\u{201D} means #general in Lighthouse\nWhen I say calendar, I mean Google Calendar", rows) }
+            if env["BARS"] != nil { func all(_ v: NSView) -> [NSScrollView] { v.subviews.flatMap { ($0 as? NSScrollView).map { [$0] } ?? all($0) } }; c.memory.pretend((1...9).map { "Rule number \($0)" }.joined(separator: "\n"), rows + rows); for x in all(v) { x.scrollerStyle = .legacy; x.verticalScroller?.alphaValue = 1; x.tile() } }
+            c.dash.refresh(); snap(v, a[1]); exit(0)
         case "ui":      // draws each look for screenshots
             NSApp.appearance = NSAppearance(named: a.count > 2 ? .darkAqua : .aqua)
             c.pill.view.window?.appearance = NSApp.appearance; c.bubble.paint(NSApp.appearance)
