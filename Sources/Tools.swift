@@ -86,6 +86,7 @@ final class Tools {
         let ax = ax; if AX.closed { return Scene(text: nil, picture: nil, web: false, at: Date()) }
         async let shot = ax.peek()
         var said: String?
+        if web, !pages.on { _ = await pages.ready() }      // the first time since she started
         if web { said = settle ? (try? await pages.call("page.view", [:]))?["text"] as? String : await pages.glance() }
         else if NSWorkspace.shared.frontmostApplication != .current, AX.trusted(prompt: false) {
             #if TESTCLI
@@ -131,8 +132,8 @@ final class Tools {
         let n = { (k: String) in (a[k] as? NSNumber)?.intValue }
         try await ui.sure(name, a)
         // A quick command is over once it is pressed. Nobody reads the page after it.
-        let short = !reads && (name == "page_act" || name == "press"); if short { pages.wanted = { false } }
-        defer { if short { pages.wanted = nil } }
+        let short = !reads && (name == "page_act" || name == "press"); if short { pages.next = { .over }; pages.last = { true } }
+        defer { if short { pages.next = nil; pages.last = nil } }
         running += 1
         defer { running -= 1; acted = Date(); if name == "chrome" || name == "site" || name == "open_app" { opened = Date() } }
         if ui.state == .working { ui.acting(name, a) }
@@ -436,14 +437,23 @@ final class Tools {
             let host = u.host ?? "", home = Mac.sites[target.lowercased()] != nil
             let loaded = try await Mac.chromeOpen(u, reuse: home ? .switch : mine.contains(host) || Mac.staysInTab(u) ? .here : .none); mine.insert(host)
             // When nobody needs to read it, it is done here. A pop-up in the way is still closed, on the side.
-            var looks = reads; if looks, let w = pages.wanted { looks = await w() }
+            var looks = reads; if looks, let n = pages.next { looks = await n() != .over }
             if !looks { if loaded, pages.on { Task { _ = try? await pages.arrived(u) } }; return "Opened." }
             guard await pages.ready(), let r = try? await pages.arrived(u) else { return "Opened." }
             try Task.checkCancellation()
             if let h = r["human"] as? String { return try await person(h, tab: r["tab"]) }
+            pages.surprise = true      // nobody has seen it yet, so nothing on it was planned with open eyes
             return "Opened. The page now:\n" + (r["text"] as? String ?? "")
         }
-        return try await Mac.chromeTab(action, ["x": "://x.com", "twitter": "://x.com", "gmail": "mail.google.com"][target.lowercased()] ?? target)
+        var out = "ok"
+        if ["back", "forward"].contains(action), await pages.ready() {
+            guard try await pages.go(action == "back" ? -1 : 1) else { return "There is nothing to go \(action) to." }
+        } else { out = try await Mac.chromeTab(action, ["x": "://x.com", "twitter": "://x.com", "gmail": "mail.google.com"][target.lowercased()] ?? target) }
+        // Another page is in front now, and she has to see it before she can do anything with it
+        guard reads, ["back", "forward", "reload", "switch", "close"].contains(action), await pages.next?() ?? .look == .look, await pages.ready(), let r = try? await pages.call("page.view", [:]) else { return out }
+        if let h = r["human"] as? String { return try await person(h, tab: r["tab"]) }
+        pages.surprise = true
+        return "Done. In front now:\n" + (r["text"] as? String ?? "")
     }
 
     /// Looks a song up while the user is still finishing the sentence. Only reads YouTube's public search page; nothing opens or plays.
@@ -494,7 +504,7 @@ final class Tools {
         if site == "youtube", action == "play" && !q.isEmpty || action == "first" {
             var from = URL(string: "https://www.youtube.com/results?search_query=\(q)")
             if action == "first" {   // the search that is on screen
-                let now = try await Mac.osa("tell application \"Google Chrome\" to get URL of active tab of front window", timeout: 5)
+                let now = try await Chrome.front()?.tab.url ?? ""
                 guard now.hasPrefix("https://www.youtube.com/results") else { throw Failure("Search for something on YouTube first, then pick a result.") }
                 from = URL(string: now)
             }
@@ -515,7 +525,7 @@ final class Tools {
 
     // MARK: Discord in Chrome by keyboard
 
-    private func chromeTitle() async throws -> String { try await Mac.osa("tell application \"Google Chrome\" to get title of active tab of front window", timeout: 5) }
+    private func chromeTitle() async throws -> String { try await Chrome.front()?.title ?? "" }
 
     /// Waits for a text field whose label starts with the given words. Nothing is typed anywhere else.
     private func field(_ label: String, _ secs: Double) async throws -> AX.Target? {

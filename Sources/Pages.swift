@@ -8,7 +8,7 @@ final class Pages {
     static let off = Failure("To work inside pages I need one Chrome option: in Chrome's menu bar choose View, Developer, Allow JavaScript from Apple Events.")
     static var app: String {
         #if TESTCLI
-        return ProcessInfo.processInfo.environment["CHROME_ID"] ?? Mac.chromeID
+        return ProcessInfo.processInfo.environment["CHROME_ID"] ?? "no.browser.in.tests"      // never the user's own Chrome
         #else
         return Mac.chromeID
         #endif
@@ -19,8 +19,15 @@ final class Pages {
     static let xHosts = ["x.com", "twitter.com"]
     #endif
     private(set) var on = false
-    /// False when what a step leads to doesn't have to be read, because it was the last one and she is done.
-    var wanted: (() async -> Bool)?
+    /// What comes after a step: nothing, a step that is already on its way, or a look at what it did.
+    enum Next { case over, step, look }
+    var next: (() async -> Next)?
+    /// She said that the steps she is sending finish it.
+    var last: (() -> Bool)?
+    /// Something came up that she hasn't seen. Whatever she planned after it waits until she has.
+    var surprise = false
+    /// She heard what the last step changed.
+    private var told = false
     /// The highest number a control has had, so that no two pages share one.
     private var top = 0
     private func counted(_ r: [String: Any]) { if let n = (r["top"] as? NSNumber)?.intValue { top = n > 2000 ? 0 : max(top, n) } }
@@ -38,6 +45,9 @@ final class Pages {
         return (Bundle.main.url(forResource: f, withExtension: "js", subdirectory: "page")).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
         #endif
     }.joined(separator: "\n;\n")
+    /// A page that was open before Alice was updated or restarted still has her old code. It gets the new one.
+    private let mine = UUID().uuidString
+    private var fresh: String { "if(window.__aliceIs!=='\(mine)'){window.__aliceIs='\(mine)';window.__alice=undefined}\n" + code }
 
     // MARK: AppleScript building blocks
 
@@ -67,39 +77,16 @@ final class Pages {
     /// True once Chrome allows it. Checked again each time while it is off, so turning it on works right away.
     func ready() async -> Bool {
         if on { return true }
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: Self.app).isEmpty else { return false }
-        do { on = try await script("if (count of windows) is 0 then return \"\"\nreturn execute active tab of \(front) javascript \"'y'\"", timeout: 4) == "y" } catch { on = false }
+        on = (try? await active()).map { _ in true } ?? false
+        if on, let t = try? await active() { on = (try? await Chrome.js("'y'", in: t, secs: 3)) == "y" }
         return on
     }
 
-    func tabs() async throws -> [Tab] {
-        try await script("""
-        set out to ""
-        repeat with w in windows
-          set ids to id of tabs of w
-          set us to URL of tabs of w
-          set a to active tab index of w
-          set out to out & (id of w) & tab & (item a of ids) & tab & (item a of us) & linefeed
-          repeat with i from 1 to count of ids
-            if i is not a then set out to out & (id of w) & tab & (item i of ids) & tab & (item i of us) & linefeed
-          end repeat
-        end repeat
-        return out
-        """.replacingOccurrences(of: " tab & ", with: " (ASCII character 9) & ")).components(separatedBy: "\n").compactMap { l in
-            let p = l.components(separatedBy: "\t")
-            #if TESTCLI
-            if let w = ProcessInfo.processInfo.environment["TESTWIN"], p[0] != w { return nil }
-            #endif
-            return p.count == 3 ? Tab(win: p[0], id: p[1], url: p[2]) : nil
-        }
-    }
     /// The page in front: its name and address without anything after the question mark, and which other sites are open.
     func whereabouts() async -> (title: String, at: String, host: String, others: [String])? {
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: Self.app).isEmpty else { return nil }
-        async let name = try? script("if (count of windows) is 0 then return \"\"\nreturn title of active tab of \(front)", timeout: 3)
-        guard let all = try? await tabs(), let t = all.first, let u = URL(string: t.url) else { return nil }
-        var seen = Set([t.host]); let others = all.dropFirst().map(\.host).filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(8)
-        return ((await name ?? "").trimmingCharacters(in: .whitespacesAndNewlines), (u.host ?? "") + u.path, t.host, Array(others))
+        guard let f = try? await Chrome.front(), let u = URL(string: f.tab.url) else { return nil }
+        var seen = Set([f.tab.host]); let others = ((try? await Chrome.tabs()) ?? []).map(\.host).filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(8)
+        return (f.title.trimmingCharacters(in: .whitespacesAndNewlines), (u.host ?? "") + u.path, f.tab.host, Array(others))
     }
     /// What the page in front says right now, without waiting for anything. Its numbers work with page_act.
     func glance() async -> String? {
@@ -107,8 +94,8 @@ final class Pages {
         counted(r)
         return r["text"] as? String
     }
-    private func active() async throws -> Tab { guard let t = try await tabs().first else { throw Failure("Chrome has no open window.") }; return t }
-    private func find(_ hosts: [String]) async throws -> Tab? { try await tabs().first { hosts.contains($0.host) } }
+    private func active() async throws -> Tab { guard let t = try await Chrome.front()?.tab else { throw Failure("Chrome has no open window.") }; return t }
+    private func find(_ hosts: [String]) async throws -> Tab? { try await Chrome.tabs().first { hosts.contains($0.host) } }
     private func must(_ hosts: [String], _ name: String) async throws -> Tab { guard let t = try await find(hosts) else { throw Failure("\(name) isn't open.") }; return t }
 
     private func show(_ t: Tab) async throws {
@@ -161,20 +148,20 @@ final class Pages {
     @discardableResult
     private func page(_ t: Tab, _ name: String, _ args: [Any] = [], secs: Double = 20) async throws -> Any? {
         let key = UUID().uuidString, a = String(decoding: try JSONSerialization.data(withJSONObject: args), as: UTF8.self)
-        let start = code + "\n;(()=>{const R=window.__jr=window.__jr||{};(async()=>{try{R['\(key)']=JSON.stringify({ok:(await __alice['\(name)'](...\(a)))??null})}catch(e){R['\(key)']=JSON.stringify({err:String(e&&e.message||e)})}})();return ''})()"
-        let poll = "(()=>{const R=window.__jr;if(!R)return '{\"gone\":1}';const v=R['\(key)'];if(v)delete R['\(key)'];return v||''})()"
-        let r = try await script(Self.locate + """
-
-        execute t javascript (item 2 of argv)
-        repeat \(Int(secs * 20)) times
-          set r to execute t javascript (item 3 of argv)
-          if r is not missing value and r is not "" then return r
-          delay 0.05
-        end repeat
-        return ""
-        """, [t.id, start, poll], timeout: secs + 5)
+        let start = fresh + "\n;(()=>{const R=window.__jr=window.__jr||{};R['\(key)']='';(async()=>{try{R['\(key)']=JSON.stringify({ok:(await __alice['\(name)'](...\(a)))??null})}catch(e){R['\(key)']=JSON.stringify({err:String(e&&e.message||e)})}})();return 'sent'})()"
+        let ask = "(()=>{const R=window.__jr;if(!R)return '{\"gone\":1}';if(!('\(key)' in R))return 'never';const v=R['\(key)'];if(v)delete R['\(key)'];return v})()"
+        let since = Date(); var r = "", sent = false, wait: UInt64 = 6
+        while r.isEmpty, Date().timeIntervalSince(since) < secs {
+            // Between two pages there is nothing to talk to for a moment, and what was asked just then may get no answer.
+            // Then it is asked whether it ever began, so that nothing is ever pressed twice.
+            do {
+                if !sent { sent = try await Chrome.js(start, in: t, secs: 1.2) == "sent" } else { r = try await Chrome.js(ask, in: t, secs: 1.2) ?? "" }
+            } catch is Chrome.Slow { sent = true }
+            if r == "never" { sent = false; r = "" }
+            if r.isEmpty { try await Task.sleep(nanoseconds: wait * 1_000_000); wait = min(wait + 3, 40) }
+        }
         guard !r.isEmpty, let j = (try? JSONSerialization.jsonObject(with: Data(r.utf8))) as? [String: Any] else { throw Failure("The page took too long.") }
-        if j["gone"] != nil { return ["text": "Done, the page changed."] }
+        if j["gone"] != nil { return ["text": "Done, the page changed.", "gone": true] }
         if let e = j["err"] as? String { throw Failure(e) }
         return j["ok"] is NSNull ? nil : j["ok"]
     }
@@ -194,31 +181,24 @@ final class Pages {
         for _ in 0..<20 { if let t = try? await active(), t.host == u.host || t.host.hasSuffix("." + (u.host ?? "-")) { break }; try await Task.sleep(nanoseconds: 125_000_000) }
         let t = try await active()
         // In a tab that was used again, the page before this one can still be there for a moment
-        _ = try? await script(Self.locate + """
-
-        repeat 120 times
-          try
-            if (execute t javascript "(window.__aliceOld||location.href==='about:blank')?'':'y'") is "y" then return ""
-          end try
-          delay 0.05
-        end repeat
-        """, [t.id], timeout: 8)
+        for _ in 0..<150 { if (try? await Chrome.js("(window.__aliceOld||location.href==='about:blank')?'':'y'", in: t, secs: 3)) == "y" { break }; try await Task.sleep(nanoseconds: 40_000_000) }
         return try await view(t, false, fresh: true)
     }
-    /// The pointer goes over the page while Claude thinks, so it can be seen that she is on it.
-    private var strolling = false, drifting = false
-    func stroll() {
-        guard on, !drifting, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.app else { return }
-        strolling = true; Task { if let t = try? await active(), strolling { _ = try? await page(t, "stroll", secs: 2) } }
+    /// Back or forward. Chrome's own button skips the pages that were left without a real click, and hers aren't real ones. False when there is nowhere to go.
+    func go(_ way: Int) async throws -> Bool {
+        let t = try await active()
+        _ = try await Chrome.js("window.__aliceOld=1;history.go(\(way));'y'", in: t)
+        for _ in 0..<30 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            // A page kept from before comes back with everything it had, so the mark may be gone or the address another one
+            if let n = try? await active(), n.url != t.url { return true }
+            if (try? await Chrome.js("window.__aliceOld?'':'y'", in: t, secs: 2)) == "y" { return true }
+        }
+        _ = try? await Chrome.js("window.__aliceOld=undefined;'y'", in: t)
+        return false
     }
-    /// A site she just opened: the pointer is already on its way to the search field.
-    func begin() { if on { Task { if let t = try? await active() { _ = try? await page(t, "ready", secs: 2) } } } }
     /// "Stop": the page stands still.
-    func halt() { strolling = false; if on { Task { if let t = try? await active() { _ = try? await page(t, "halt", secs: 2) } } } }
-    func rest() {
-        guard strolling else { return }
-        strolling = false; Task { if let t = try? await active() { _ = try? await page(t, "rest", secs: 2) } }
-    }
+    func halt() { if on { Task { if let t = try? await active() { _ = try? await page(t, "halt", secs: 2) } } } }
 
     // MARK: site actions
 
@@ -245,7 +225,7 @@ final class Pages {
     private func read(_ t: Tab, _ name: String, _ args: [Any] = []) async throws -> [String: Any] { var r = dict(try await page(t, name, args)); r["front"] = true; return r }
     private func gmail(_ hash: String) async throws -> [String: Any] {
         let t: Tab
-        if let g = try await tabs().first(where: { $0.host == Self.gm[0] && !$0.url.contains("view=cm") }) { t = g; try await show(t); try await page(t, "gmGo", [hash]) }
+        if let g = try await Chrome.tabs().first(where: { $0.host == Self.gm[0] && !$0.url.contains("view=cm") }) { t = g; try await show(t); try await page(t, "gmGo", [hash]) }
         else { t = try await visit("https://mail.google.com/mail/u/0/" + hash, nil) }
         return try await read(t, "gmList")
     }
@@ -254,7 +234,7 @@ final class Pages {
     func call(_ cmd: String, _ a: [String: Any]) async throws -> [String: Any] {
         func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
         func need(_ k: String) throws -> String { guard let s = a[k] as? String, !s.isEmpty else { throw Failure("\(k) is needed.") }; return s }
-        func tab() async throws -> Tab? { guard let id = a["tab"] as? String else { return nil }; guard let t = try await tabs().first(where: { $0.id == id }) else { throw Failure("That tab was closed.") }; return t }
+        func tab() async throws -> Tab? { guard let id = a["tab"] as? String else { return nil }; guard let t = try await Chrome.tabs().first(where: { $0.id == id }) else { throw Failure("That tab was closed.") }; return t }
         let n = (a["index"] as? NSNumber)?.intValue ?? 1, ok = a["approved"] ?? NSNull()
 
         switch cmd {
@@ -280,21 +260,34 @@ final class Pages {
                 }
             }
             a["name"] = nil
-            // A slow scroll for them to look at goes on after the job, so nothing else moves the page
-            drifting = a["action"] as? String == "scroll" && (a["text"] as? String ?? "").lowercased().contains("slow"); if drifting { strolling = false }
-            var r = dict(try await page(t!, "act", [a.filter { $0.key != "tab" }]))
+            surprise = false; a["seen"] = told; told = false
+            var r = dict(try await page(t!, "act", [a.filter { $0.key != "tab" }])); counted(r)
             // Approval stays tied to this tab
             if var c = r["confirm"] as? [String: Any], var then = c["then"] as? [String: Any], var args = then["args"] as? [String: Any] { args["tab"] = t!.id; then["args"] = args; c["then"] = then; r["confirm"] = c }
             if r["human"] != nil { r["tab"] = t!.id; return r }
-            // Anything that can change the page comes back with the new page, so nobody has to ask again
-            if r["confirm"] != nil || (a["action"] as? String == "type" && a["enter"] as? Bool != true) { return r }
-            if let w = wanted, await !w() { return ["text": "Done."] }
-            try await Task.sleep(nanoseconds: 120_000_000)
+            if r["confirm"] != nil { return r }
+            // That was all of it, and she doesn't need to see where it leads
+            if last?() == true, await next?() == .over { return ["text": "Done."] }
+            /// It led somewhere else, or moved the page. That is read as a whole.
+            func whole(_ what: String) async throws -> [String: Any] {
+                var v = try await view(t!, false); if let s = v["text"] as? String { v["text"] = "Done. \(what)\n" + s }; return v
+            }
+            if a["action"] as? String == "scroll" { return await next?() ?? .look == .look ? try await whole("The page now:") : ["text": "Done."] }
             // Some sites open what was clicked in a new tab. That is where the work goes on.
-            if a["action"] as? String == "click", a["tab"] == nil, let n = try? await active(), n.id != t!.id { t = n }
-            var v = try await view(t!, false)
-            if let s = v["text"] as? String { v["text"] = "Done. The page now:\n" + s }
-            return v
+            if r["moved"] != nil, a["tab"] == nil { for _ in 0..<12 { if let n = try? await active(), n.id != t!.id { t = n; break }; try await Task.sleep(nanoseconds: 60_000_000) } }
+            if r["gone"] != nil || r["moved"] != nil { surprise = true; return try await whole("It led to another page:") }
+            if r["stop"] as? Bool != true {
+                guard await next?() ?? .look == .look else { return ["text": "Done."] }
+                // Nothing to be seen yet. Some things take a moment
+                if r["same"] as? Bool == true {
+                    r = dict(try await page(t!, "later")); counted(r)
+                    if r["human"] != nil { r["tab"] = t!.id; return r }
+                    if r["gone"] != nil || r["moved"] != nil { surprise = true; return try await whole("It led to another page:") }
+                }
+            }
+            surprise = r["stop"] as? Bool == true; told = true
+            let news = r["news"] as? String ?? ""
+            return ["text": news.isEmpty ? "Done, but nothing on the page has changed." : "Done. " + news]
 
         case "site.soundcloud.search": _ = try await visit("https://soundcloud.com/search/sounds?q=" + enc(try need("query")), Self.sc); return ["front": true]
         case "site.soundcloud.play": let t = try await visit("https://soundcloud.com/search/sounds?q=" + enc(try need("query")), Self.sc); return try await play(t, page(t, "scFirst"))

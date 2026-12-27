@@ -6,6 +6,11 @@ import CoreAudio
 enum Mac {
     @discardableResult
     static func osa(_ script: String, _ args: [String] = [], timeout: Double = 20) async throws -> String {
+        #if TESTCLI
+        let script = script.replacingOccurrences(of: "\n[ \t]*activate(?=\n)", with: "", options: .regularExpression)      // tests never bring anything to the front
+        // Whatever a test asks for, the user's own Chrome is out of reach
+        if script.contains("application \"Google Chrome\"") || script.contains(chromeID + "\"") { throw Failure("Tests never touch the real Chrome.") }
+        #endif
         let p = Process(), out = Pipe(), err = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         p.arguments = ["-e", script] + args
@@ -165,12 +170,12 @@ enum Mac {
 
     /// Chrome tabs through AppleScript.
     static func chromeTab(_ action: String, _ target: String) async throws -> String {
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: chromeID).isEmpty else { throw Failure("Chrome isn't open.") }
         return try await osa("""
         on run argv
+          if application id "\(Pages.app)" is not running then error "Chrome isn't open."
           set act to item 1 of argv
           set q to item 2 of argv
-          tell application "Google Chrome"
+          tell application id "\(Pages.app)"
             if act is "list" then
               set out to ""
               repeat with w in windows

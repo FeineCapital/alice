@@ -693,8 +693,6 @@ final class Controller: NSObject, NSApplicationDelegate {
             let where_ = place.map { ", page in front: \"\($0.title.prefix(120))\" (\($0.at.prefix(160)))" + ($0.others.isEmpty ? "" : ", other open sites: \($0.others.joined(separator: " "))") } ?? native.map { ", window: \"\($0.prefix(120))\"" } ?? ""
             let quiet = asks.suffix(3).contains(true) ? ", don't ask anything back this time" : ""
             let df = DateFormatter(); df.dateFormat = "EEE MMM d yyyy h:mm a"
-            defer { tools.pages.rest() }
-            if place != nil, Date().timeIntervalSince(tools.opened) < 9 { tools.pages.begin() }
             // What they said meanwhile is simply part of it
             if let c = current?.text, c != j.text, j.fast == nil { prompt = c + j.note }
             asked = true

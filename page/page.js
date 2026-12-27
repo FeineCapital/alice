@@ -11,6 +11,7 @@ if (!window.__alice) window.__alice = (() => {
   // Whatever names a day, or both ends of a stay, is about dates. "Check out" in it has nothing to do with paying.
   const DATED = /\bcheck-?\s?in\b|\b(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.? \d|\d (?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\badd dates?\b/i;
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+  const once = s => s.replace(/(^|\s)(\S.{6,}?)(?:\s+\2)+(?=\s|$)/g, '$1$2');      // many sites write things twice, once to be seen and once to be read aloud
   const split = s => (s || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ');
   const visible = e => e.checkVisibility ? e.checkVisibility({ visibilityProperty: true, opacityProperty: false }) && e.getClientRects().length > 0 : e.getClientRects().length > 0;
   const editable = e => e && (e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|file|image|reset|range|color|hidden)$/.test(e.type)));
@@ -71,11 +72,13 @@ if (!window.__alice) window.__alice = (() => {
     const at = el.getBoundingClientRect(), top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
     if (!still && !(top && (el.contains(top) || top.contains(el) && top !== document.body && top !== document.documentElement))) el.scrollIntoView({ block: 'center', behavior: 'instant' });
     const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, button: 0 };
-    if (!still) { el.dispatchEvent(new PointerEvent('pointerover', o)); el.dispatchEvent(new MouseEvent('mouseover', o)); }
-    el.dispatchEvent(new PointerEvent('pointerdown', { ...o, buttons: 1, pointerId: 1, isPrimary: true })); el.dispatchEvent(new MouseEvent('mousedown', { ...o, buttons: 1 }));
+    // Under a real mouse the thing pressed is the innermost one, such as the link in a row. Only not another button that lies on top of it.
+    const under = document.elementFromPoint(o.clientX, o.clientY), hit = under && el.contains(under) && (under.closest(CTRL) === el || under.closest('a[href]') && !el.closest('a[href]')) ? under : el;
+    if (!still) { hit.dispatchEvent(new PointerEvent('pointerover', o)); hit.dispatchEvent(new MouseEvent('mouseover', o)); }
+    hit.dispatchEvent(new PointerEvent('pointerdown', { ...o, buttons: 1, pointerId: 1, isPrimary: true })); hit.dispatchEvent(new MouseEvent('mousedown', { ...o, buttons: 1 }));
     if (editable(el)) el.focus();
-    el.dispatchEvent(new PointerEvent('pointerup', { ...o, pointerId: 1, isPrimary: true })); el.dispatchEvent(new MouseEvent('mouseup', o));
-    el.click();
+    hit.dispatchEvent(new PointerEvent('pointerup', { ...o, pointerId: 1, isPrimary: true })); hit.dispatchEvent(new MouseEvent('mouseup', o));
+    if (hit.click) hit.click(); else hit.dispatchEvent(new MouseEvent('click', { ...o, detail: 1 }));      // the drawing in a button has no click of its own
   };
   J.press = (el, key) => {
     const code = { Enter: 13, Escape: 27, Tab: 9, ArrowUp: 38, ArrowDown: 40, PageUp: 33, PageDown: 34 }[key], o = { key, code: key, keyCode: code, which: code, bubbles: true, cancelable: true, composed: true };
@@ -139,12 +142,9 @@ if (!window.__alice) window.__alice = (() => {
     });
     return all.filter(e => !all.some(o => o !== e && o.contains(e)));
   };
-  const still = (quiet, most) => new Promise(res => { let t = setTimeout(end, quiet); const cap = setTimeout(end, most), mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(end, quiet); }); function end() { clearTimeout(t); clearTimeout(cap); mo.disconnect(); res(); } mo.observe(document, { subtree: true, childList: true }); });
-  // Waits for the page to stop changing, briefly, then reads it.
+  /** The page, once it is there. */
   J.view = async (full, from, fresh) => {
-    // As soon as there is something to read, and it holds still for a moment. Never longer than a person would look at it.
-    for (let i = 0; i < 25 && !((document.body?.innerText || '').length > 400 || document.readyState === 'complete' && i > 5); i++) await sleep(100);
-    await still(200, 700);
+    await arrive();
     if (fresh) watch().catch(() => {});      // on the side, nobody waits for it
     const h = J.human(); return h ? { human: h } : { ...J.read(full, from), view: 1 };
   };
@@ -167,7 +167,7 @@ if (!window.__alice) window.__alice = (() => {
 
   // MARK: her pointer. A picture only: it can't be clicked, and it goes away by itself.
   const sleep = ms => new Promise(r => setTimeout(r, ms)), calmly = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let ptr, spot = null, fade, turn = 0, touched = 0, acting = false, home = null;
+  let ptr, spot = null, fade, turn = 0, touched = 0, acting = false;
   const draw = () => {
     if (ptr?.isConnected) return ptr;
     const NS = 'http://www.w3.org/2000/svg', v = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'), b = document.createElement('b');
@@ -214,9 +214,9 @@ if (!window.__alice) window.__alice = (() => {
     }
     return best;
   };
-  /** Slowly down the page, so the user can look at everything. It goes on by itself until something else happens. */
+  /** Slowly down the page, when the user asked for it. It goes on until something else happens. */
   const drift = async () => {
-    const id = ++turn, box = scroller(); home = null; await sleep(900);
+    const id = ++turn, box = scroller(); await sleep(600);
     let last = performance.now(), y = box.scrollTop;
     const step = now => {
       if (id !== turn || acting || document.hidden) return;
@@ -225,35 +225,13 @@ if (!window.__alice) window.__alice = (() => {
     };
     requestAnimationFrame(step);
   };
-  J.halt = () => { turn++; home = null; };
+  J.halt = () => { turn++; };
 
-  J.stroll = () => { roam().catch(() => {}); };
-  const roam = async () => {
-    const id = ++turn, off = () => id !== turn || acting || document.hidden;
-    if (calmly || acting || document.hidden || J.pops().length || editable(document.activeElement)) return;
-    const list = J.items(), box = scroller(); home = [box, box.scrollTop];
-    const things = list.length > 2 ? list.map(i => i.c) : [...document.querySelectorAll('h1,h2,h3,a[href],button')].filter(e => { const r = e.getBoundingClientRect(); return visible(e) && r.width > 60 && r.height > 14; }).slice(0, 60);
-    const past = new Set();
-    for (let i = 0; i < 14; i++) {
-      if (off()) return;
-      if (i && i < 6) { box.scrollBy({ top: innerHeight * .16, behavior: 'smooth' }); await sleep(330); if (off()) return; }
-      const e = things.find(e => { if (past.has(e) || !e.isConnected) return false; const r = e.getBoundingClientRect(), y = r.top + Math.min(r.height / 2, 160); return y > 90 && y < innerHeight - 60 && r.left >= 0 && r.right <= innerWidth + 2; });
-      if (!e) { if (i > 5) return; continue; }
-      past.add(e); const r = e.getBoundingClientRect(); await go(r.x + Math.min(r.width / 2, 170), r.top + Math.min(r.height / 2, 160), 380); await sleep(240);
-    }
-  };
-  /** She is done: back to where the page was. */
-  J.rest = () => { turn++; if (home && Math.abs(home[0].scrollTop - home[1]) > 4) home[0].scrollTo({ top: home[1], behavior: calmly ? 'instant' : 'smooth' }); home = null; if (ptr) ptr.style.opacity = 0; };
-  for (const k of ['wheel', 'pointerdown', 'keydown', 'touchmove']) addEventListener(k, e => { if (e.isTrusted) { turn++; touched++; home = null; } }, { capture: true, passive: true });
+  for (const k of ['wheel', 'pointerdown', 'keydown', 'touchmove']) addEventListener(k, e => { if (e.isTrusted) { turn++; touched++; } }, { capture: true, passive: true });
 
-  /** A page that just opened: the pointer goes to the place where one would start, while Claude thinks. */
-  J.ready = () => {
-    if (calmly || acting || document.hidden || J.pops().length) return;
-    const at = e => { const r = e.getBoundingClientRect(); return visible(e) && r.width > 60 && r.height > 16 && r.top > 0 && r.bottom < innerHeight * .8 && r.left >= 0 && r.right <= innerWidth; };
-    const e = [...document.querySelectorAll('input,textarea,button,[role=button],[role=combobox],[role=searchbox]')].filter(at).find(e => isSearch(e) || /^(where|search|destination|location|from|going to|city|address|find)\b/i.test(label(e)));
-    if (!e) return; const id = ++turn, r = e.getBoundingClientRect(); sleep(150).then(() => { if (id === turn && !acting) go(r.x + Math.min(r.width / 2, 130), r.y + r.height / 2, 520); });
-  };
   let leaving = false; addEventListener('beforeunload', () => { leaving = true; setTimeout(() => { leaving = false; }, 2500); });
+  // Going back brings a page out of memory the way it was left
+  addEventListener('pageshow', () => { leaving = false; window.__aliceOld = undefined; });
 
   // MARK: finding things by what they are called, or by their place in the list
   const plain = s => clean(s).toLowerCase().replace(/[^\p{L}\p{N}$ ]+/gu, ' ').replace(/ +/g, ' ').trim();
@@ -295,11 +273,11 @@ if (!window.__alice) window.__alice = (() => {
 
   J.q = s => [...document.querySelectorAll(s)].find(visible);
 
-  J.read = (full, from) => {
-    if (from && !refs.length) base = from;
-    let count = 0;
+  /** The page as lines, the way it reads from top to bottom, and the controls in them. */
+  const scan = full => {
+    let count = 0; const offs = new Map();
     const out = [], H = innerHeight, V = innerWidth, pops = J.pops(); let buf = '', size = 0, most = 9000, inside = null; const seen = new Set(), told = new Set();
-    const flush = () => { const t = clean(buf); buf = ''; if (t) { out.push(t.slice(0, 600)); size += t.length; } };
+    const flush = () => { const t = once(clean(buf)); buf = ''; if (t) { out.push(t.slice(0, 600)); size += t.length; } };
     // Something without a height of its own can still hold what is on screen, such as a pop-up at the end of the page
     const near = e => { if (full) return true; const r = e.getBoundingClientRect(); return r.height === 0 || r.width === 0 || r.bottom > -100 && r.top < H * 1.5 && r.right > 0 && r.left < V; };
     // A page marked as hidden because a pop-up is open is still there to be read
@@ -313,14 +291,15 @@ if (!window.__alice) window.__alice = (() => {
       if (n.matches(CTRL)) {
         if (n.tagName === 'A' && n.href) { if (seen.has(n.href) && !label(n) && !clean(n.innerText)) return; seen.add(n.href); }
         flush(); count++; const id = num(n); told.add(n);
-        const kind = n.isContentEditable || n.tagName === 'TEXTAREA' ? 'textbox' : n.getAttribute('role') || { A: 'link', BUTTON: 'button', SELECT: 'select', INPUT: n.type || 'input' }[n.tagName] || 'control';
-        const name = label(n); let s = `[${id}] ${kind} ${name}`;
+        const what = n.isContentEditable || n.tagName === 'TEXTAREA' ? 'textbox' : n.getAttribute('role') || { A: 'link', BUTTON: 'button', SELECT: 'select', INPUT: n.type || 'input' }[n.tagName] || 'control';
+        const name = label(n), dead = n.disabled || n.getAttribute('aria-disabled') === 'true'; let s = `[${id}] ${what} ${name}`;
+        if (dead) { const k = kind(name), c = (offs.get(k) || 0) + 1; offs.set(k, c); if (c > 2) return; s += ' (can\'t be pressed)'; }
         // What a card says besides its name, such as the price
         if (n.hasAttribute('aria-label') || n.hasAttribute('aria-labelledby')) { const has = name.toLowerCase(), more = clean(n.innerText).split(' ').filter(w => !has.includes(w.toLowerCase())); if (more.length > 1) s += ' | ' + more.join(' ').slice(0, 130); }
         if (editable(n)) s += secret(n) ? ' (off limits)' : ` = "${value(n).slice(0, 200)}"`;
         if (n.tagName === 'SELECT') s += ` = "${n.selectedOptions[0]?.text || ''}"`;
         if (n.checked || n.getAttribute('aria-checked') === 'true' || n.getAttribute('aria-pressed') === 'true' || n.getAttribute('aria-selected') === 'true') s += ' (on)';
-        out.push(s); size += s.length; return;
+        s = once(s); out.push(s); size += s.length; return;
       }
       const block = !/^inline/.test(getComputedStyle(n).display);
       if (block) flush();
@@ -331,6 +310,12 @@ if (!window.__alice) window.__alice = (() => {
     for (const p of pops) { out.push('A pop-up is open in front of the page:'); inside = p; most = size + 2600; walk(p); flush(); }
     if (pops.length) out.push('The page behind it:');
     inside = null; most = size + 9000; walk(document.body); flush();
+    return { lines: out, told, at: location.origin + location.pathname };
+  };
+  // What she was last told about this page, and what it looks like since
+  let look = null, latest = null;
+  const whole = (now, full) => {
+    const out = [...now.lines], told = now.told;
     // Buttons, fields and page numbers that aren't on screen, so nobody has to go looking for them
     if (!full) {
       const far = [], had = new Set(), pages = /^(\d{1,3}|page \d+( of \d+)?|next|next page|previous|previous page|prev|older|newer|(load|show|see|view) (more|all).*|\u203a|\u00bb|>)$/i;
@@ -341,10 +326,94 @@ if (!window.__alice) window.__alice = (() => {
       for (const x of rest) if (!x.link && !pages.test(x.l)) add(x, plain(x.l).replace(/\d+/g, '#').split(' ').slice(0, 2).join(' '));
       if (far.length) out.push('Further on this page, off screen. These numbers work right away, without scrolling there: ' + far.join(' \u00b7 '));
     }
-    return { text: `${document.title} | ${location.href}\n${out.join('\n')}`, top: base + refs.length };
+    return `${document.title} | ${location.href}\n${out.join('\n')}`;
+  };
+  J.read = (full, from) => {
+    if (from && !refs.length) base = from;
+    look = scan(full); latest = null; return { text: whole(look, full), top: base + refs.length };
   };
 
-  J.act = async a => { turn++; touched++; acting = true; try { return await act(a); } finally { acting = false; } };
+  // MARK: noticing what a step did
+  const ID = /^\[(\d+)\] /, OPT = '[role=option],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=treeitem]', IN = '[role=listbox],[role=menu],[role=dialog],[role=alertdialog],dialog';
+  let was = null; const ticking = new Set();
+  // The same line apart from its numbers and days. Sixty days of a calendar that all changed the same way are one thing, not sixty
+  const kind = l => l.replace(ID, '').replace(/\b(mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(january|february|march|april|may|june|july|august|september|october|november|december)\b|\d+/gi, '#');
+  const named = e => plain(label(e) || e.innerText);
+  // Parts of a page that say themselves that they are still loading. Some pages keep a few of them for good, and those don't count.
+  let always = 0;
+  const loading = () => [...document.querySelectorAll('[aria-busy=true],[class*=skeleton i],[class*=shimmer i],[class*=spinner i],[data-testid*=skeleton i]')].filter(e => { const r = e.getBoundingClientRect(); return r.width * r.height > 2000 && r.bottom > 0 && r.top < innerHeight && visible(e); }).length;
+  /** A page that has just come up: until there is something to read, no part of it is still loading, and it holds still for a moment. */
+  const arrive = async () => {
+    let last = '', since = performance.now();
+    for (const t0 = since; ;) {
+      await sleep(50); const t = performance.now(), there = (document.body?.innerText || '').length > 400 || document.readyState === 'complete' && t - t0 > 600, now = there && loading() <= always ? says(scan()) : '';
+      if (now !== last) { last = now; since = t; }
+      if (now && t - since > 140 || t - t0 > 3200) break;
+    }
+    always = Math.max(always, loading());
+  };
+  /** What the page says, without what moves by itself. */
+  const says = p => p.at + '\n' + p.lines.filter(l => ID.test(l) || !ticking.has(kind(l))).join('\n');
+  /** Right before a step: what is there now, so that it is clear afterwards what is new. */
+  const start = el => {
+    const now = scan(), old = latest || look;
+    // What has changed since the last step without anyone doing anything is a clock, a counter, a banner. It says nothing about a step.
+    if (old) {
+      const had = new Set(old.lines), has = new Set(now.lines), left = new Set(old.lines.filter(l => !has.has(l)).map(kind));
+      for (const l of now.lines) if (!had.has(l) && !ID.test(l) && kind(l).includes('#') && left.has(kind(l))) ticking.add(kind(l));
+    }
+    was = { had: new Set([...document.querySelectorAll(CTRL)].filter(visible)), names: new Set([...now.told].map(named)), top: base + refs.length, pops: new Set(J.pops()), at: now.at, hidden: document.hidden, said: says(now),
+      suggests: !!el && editable(el) && (isSearch(el) || el.matches('[role=combobox],[aria-autocomplete],[aria-controls],[aria-expanded],[list]') || /\b(where|city|address|destination|location|to|recipients?|from|going)\b/i.test(label(el))) };
+  };
+  /** Looks until what a step set off can be read and stays as it is for a moment. Things may still be sliding into place by then. */
+  const settle = async (first, most) => {
+    let last = '', since = 0;
+    for (const t0 = performance.now(); ;) {
+      await sleep(35); const t = performance.now();
+      if (leaving) { if (t - t0 > 5000) return; continue; }      // on its way to another page, and this one is gone in a moment
+      const now = says(scan()), busy = loading() > always; if (now !== last || busy) { last = now; since = t; }
+      if (t - t0 > (busy ? most + 1600 : most) || !busy && (now === was.said ? t - t0 > first : t - since > 80)) { always = Math.max(always, loading()); return; }
+    }
+  };
+  const few = lines => {
+    const n = new Map(), out = [];
+    for (const l of lines) { const k = kind(l), c = (n.get(k) || 0) + 1; n.set(k, c); if (c < 4 || / \(on\)$|\bselected\b/i.test(l)) out.push(l); }
+    const left = [...n.values()].reduce((a, c) => a + Math.max(0, c - 3), 0); return left > 0 ? [...out, `(and ${left} more that changed the same way)`] : out;
+  };
+  /** What is different from the last time she looked. The whole page only when it really is another one. */
+  const differ = now => {
+    if (!look || look.at !== now.at) return { all: true, text: whole(now) };
+    const n = new Map(), ids = new Set(); for (const l of look.lines) { n.set(l, (n.get(l) || 0) + 1); const m = l.match(ID); if (m) ids.add(m[1]); }
+    const fresh = [], changed = []; let kept = 0;
+    for (const l of now.lines) { const c = n.get(l); if (c) { n.set(l, c - 1); kept++; continue; } if (!ID.test(l) && ticking.has(kind(l))) continue; const m = l.match(ID); (m && ids.has(m[1]) ? changed : fresh).push(l); }
+    if (now.lines.length > 12 && kept < now.lines.length * .35) return { all: true, text: whole(now) };
+    const parts = []; if (fresh.length) parts.push('New on the page:\n' + fresh.join('\n').slice(0, 5000)); if (changed.length) parts.push('Changed:\n' + few(changed).join('\n').slice(0, 1800));
+    const lost = [...n].filter(([l, c]) => c > 0 && !ticking.has(kind(l))).map(([l]) => l.replace(ID, ''));
+    if (!parts.length && lost.length) parts.push('Gone from the page: ' + lost.slice(0, 4).join(' \u00b7 ').slice(0, 200));
+    return { same: !parts.length, text: parts.join('\n') };
+  };
+  /** After a step. `stop`: something came up that she hasn't seen, so whatever she planned next has to wait until she has looked. */
+  const outcome = async (types, patient) => {
+    const w = was; if (!w) return {};
+    await settle(patient ? 1400 : types ? 130 : 330, patient ? 2000 : 1000);
+    const now = () => { const l = scan(), fresh = [...l.told].filter(e => !w.had.has(e) && nums.get(e) > w.top && !w.names.has(named(e))); return { l, fresh, opts: fresh.filter(e => e.matches(OPT) || e.closest(IN)) }; };
+    let n = now();
+    // Suggestions come from far away, and what was typed is only half of it without them
+    if (types && w.suggests) for (let i = 0; i < 12 && !n.opts.length && n.fresh.length < 2; i++) { await sleep(90); n = now(); }
+    const moved = location.origin + location.pathname !== w.at;
+    if (moved) { await arrive(); n = now(); }
+    if (document.hidden && !w.hidden) return { moved: true };
+    const h = J.human(); if (h) return { human: h };
+    const d = differ(n.l), up = J.pops().some(p => !w.pops.has(p)); latest = n.l;
+    return { news: d.text, same: !!d.same, stop: moved || d.all || up || n.opts.length > 0 || n.fresh.length > 2, top: base + refs.length };
+  };
+  /** Nothing had changed yet. Some things take a moment. */
+  J.later = () => outcome(false, true);
+
+  J.act = async a => {
+    turn++; touched++; acting = true; if (a.seen && latest) look = latest; was = null;
+    try { const r = await act(a); return r.confirm || r.human || !was ? r : { ...r, ...await outcome(a.action === 'type' && !a.enter) }; } finally { acting = false; }
+  };
   const act = async a => {
     const h = J.human(); if (h) return { human: h };
     let el = a.ref ? refs[a.ref - base - 1] : a.nth ? J.nth(a.nth) : document.activeElement;
@@ -352,18 +421,21 @@ if (!window.__alice) window.__alice = (() => {
     if (a.nth && !el) throw Error('It is not clear which list they mean.');
     const then = { cmd: 'page.act', args: a };
     if (a.action === 'click') {
+      // A row that is only there to hold one link: the link is what one would press
+      if (!el.matches('a,button,input,select,textarea,summary,label')) { const l = [...el.querySelectorAll('a[href]')].filter(visible); if (l.length === 1 && !el.querySelector('button,input,select')) el = l[0]; }
       if (J.risk(el)) { const g = J.gate(el, '', then, a.approved); if (g) return g; }
       const link = el.closest('a[target]'); if (link) link.target = '_self';      // one tab
-      await aim(el); J.fire(el);
+      await aim(el); start(el); J.fire(el);
     } else if (a.action === 'type') {
       if (!editable(el)) throw Error('That is not a text field.');
-      await aim(el);
-      if (!isSearch(el)) J.fire(el, true);      // a click opens what belongs to the field, such as places to choose from
+      await aim(el); start(el);
+      if (!isSearch(el) && document.activeElement !== el) J.fire(el, true);      // a click opens what belongs to the field, such as places to choose from
       el = await typeOut(el, a.text || '');
       if (a.enter) return act({ action: 'key', text: 'Enter', ref: num(el) });
     } else if (a.action === 'key') {
       const k = { enter: 'Enter', escape: 'Escape', esc: 'Escape', tab: 'Tab', arrowup: 'ArrowUp', arrowdown: 'ArrowDown', pageup: 'PageUp', pagedown: 'PageDown' }[(a.text || '').toLowerCase()];
       if (!k) throw Error('That key is not allowed.');
+      if (!was) start(el);
       if (k.startsWith('Page')) scrollBy(0, (k === 'PageUp' ? -.9 : .9) * innerHeight);
       else {
         const t = el || document.body;
@@ -381,7 +453,7 @@ if (!window.__alice) window.__alice = (() => {
       await sleep(320); if (slow) setTimeout(drift, 0);
     }
     else if (a.action === 'select') {
-      await aim(el);
+      await aim(el); start(el);
       const o = [...el.options].find(o => o.text.trim().toLowerCase() === (a.text || '').toLowerCase()) || [...el.options].find(o => o.text.toLowerCase().includes((a.text || '').toLowerCase()));
       if (!o) throw Error('No such option.'); el.value = o.value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
     } else throw Error('Unknown action.');
