@@ -6,6 +6,20 @@ enum Fast {
 
     /// The website in front right now, such as www.facebook.com. "My messages" there are that site's.
     static var here: String?
+    // What they are in the middle of. The controller sets it when they start to talk.
+    /// She is doing something for them, or was a moment ago, and it isn't music or a video. Then "keep playing", "next" and "skip" are about that.
+    static var busy = false
+    /// She is at it right now, so "pause" means her.
+    static var working = false
+    /// Something that plays music or videos is in front.
+    static var player = false
+    /// Another app than Chrome is in front.
+    static var away = false
+    /// Sound is coming out of the Mac.
+    static var sounding: () -> Bool = { true }
+    private static let players = "(?:^|\\.)(?:youtube|soundcloud|spotify|netflix|hulu|disneyplus|primevideo|twitch|vimeo|tidal|pandora|deezer|max|hbomax|peacocktv|paramountplus|crunchyroll|plex)\\.(?:com|tv)$|^(?:music|tv|podcasts)\\.apple\\.com$"
+    static func plays(host: String?) -> Bool { host.map { has(players, $0) } ?? false }
+    static func plays(app: String?) -> Bool { app.map { ["com.apple.Music", "com.spotify.client", "com.apple.TV", "com.apple.podcasts", "com.apple.QuickTimePlayerX", "org.videolan.vlc", "com.colliderli.iina", "com.tidal.desktop"].contains($0) } ?? false }
     /// Needs common sense: "elon musk's account", "the latest video", "my order". Typing that into a search box is never what they mean.
     static func thinks(_ q: String) -> Bool {
         q.range(of: "\\b(?:accounts?|profiles?|pages?|channels?|handle|feed|latest|newest|most recent|recent|oldest|my|his|her|their|our|your|this|that|these|those|same|other|another|again|instead|similar|someone|something|somewhere|anything|he|she|they|them|him|i|we|you|not|didn't|doesn't|don't|isn't|wasn't)\\b|\\b(?:the|a) (?:first|second|third|last|next|one|guy|girl|person|thing|place)\\b", options: [.regularExpression, .caseInsensitive]) != nil
@@ -90,13 +104,22 @@ enum Fast {
         if m("(like|unlike|bookmark|unbookmark) (?:this|that|the) (?:tweet|post)\(there)") != nil || ctx == "x" && m("(like|unlike|bookmark|unbookmark) (?:this|that|it)(?: one)?") != nil {
             return ("site", ["site": "x", "action": s.components(separatedBy: " ")[0]])
         }
-        if m("pause|pause (?:it|the )?(?:music|song|video|track)|(?:stop|turn off|shut off) (?:the )?(?:music|song|video)|turn (?:the )?(?:music|song|video) off|stop playing") != nil { return ("site", ["site": "media", "action": "pause"]) }
-        if m("resume|unpause|keep playing|(?:resume|continue) (?:the )?(?:music|song|video)|play|play (?:the )?music") != nil { return ("site", ["site": "media", "action": "resume"]) }
+        // Named, it is the music. A bare "play", "next" or "stop playing" is whatever they are in the middle of: a game, a slideshow, a list.
+        // Only when that is nothing else does it mean the music. Claude knows what the two of them were doing.
+        if m("pause (?:it|the )?(?:music|song|video|track)|(?:stop|turn off|shut off) (?:the )?(?:music|song|video)|turn (?:the )?(?:music|song|video) off") != nil { return ("site", ["site": "media", "action": "pause"]) }
+        if m("(?:resume|continue|unpause|play|keep playing) (?:the |my )?(?:music|song|video)") != nil { return ("site", ["site": "media", "action": "resume"]) }
+        if m("pause") != nil { return player || !working ? ("site", ["site": "media", "action": "pause"]) : nil }
+        if m("stop playing") != nil { return player || !busy ? ("site", ["site": "media", "action": "pause"]) : nil }
+        if m("resume|unpause|keep playing|play") != nil { return player || !busy ? ("site", ["site": "media", "action": "resume"]) : nil }
         if m("skip (?:the |this )?ads?") != nil { return ("site", ["site": "youtube", "action": "skip"]) }
-        if m("next|skip|skip (?:it|this)|(?:next|skip)(?: this| the)? (?:song|track|video)|skip this song") != nil { return ("site", ["site": "media", "action": "next"]) }
+        if m("(?:next|skip)(?: this| the)?(?: next)? (?:song|track|video)|(?:play )?the next (?:song|track|video)") != nil { return ("site", ["site": "media", "action": "next"]) }
+        if m("next|skip|skip (?:it|this)") != nil { return player || !busy && sounding() ? ("site", ["site": "media", "action": "next"]) : nil }
         if m("(?:previous|last) (?:song|track)|go back a (?:song|track)") != nil { return ("site", ["site": "soundcloud", "action": "previous"]) }
-        if m("like (?:this|it|this song|this track|the song)") != nil { return ("site", ["site": "soundcloud", "action": "like"]) }
-        if m("full ?screen|make it full ?screen|(?:go|enter) full ?screen|full ?screen (?:the )?video") != nil { return ("site", ["site": "youtube", "action": "fullscreen"]) }
+        if m("like (?:this song|this track|the song)") != nil || ctx == "soundcloud" && m("like (?:this|it)") != nil { return ("site", ["site": "soundcloud", "action": "like"]) }
+        if m("full ?screen|make it full ?screen|(?:go|enter) full ?screen|full ?screen (?:the )?video") != nil {
+            if has("(?:^|\\.)youtube\\.com$", here ?? "") || (here ?? "").isEmpty && !away { return ("site", ["site": "youtube", "action": "fullscreen"]) }
+            return player || s.hasSuffix("video") ? nil : ("mac", ["action": "full screen"])
+        }
         if m("play (?:my |some of my )?(?:soundcloud )?(?:likes|liked songs)(?: on soundcloud)?") != nil { return ("site", ["site": "soundcloud", "action": "likes"]) }
         if let g = m("(?:play|put on) (?:me )?(.+) on (soundcloud|sound cloud|youtube)") { if Self.vague.contains(g[0]) { return nil }; return ("site", ["site": g[1].hasPrefix("s") ? "soundcloud" : "youtube", "action": "play", "query": g[0]]) }
         if let g = m("(?:search up|search for|search|find me|find|look up|look for|pull up) (.+) on (soundcloud|sound cloud|youtube|gmail)|(?:search) (soundcloud|sound cloud|youtube|gmail) for (.+)") {
@@ -156,9 +179,10 @@ enum Fast {
         }
         if m("close (?:this |the |the current |current )?tab") != nil { return ("chrome", ["action": "close"]) }
         if m("(?:open (?:a )?)?new tab") != nil { return ("chrome", ["action": "new"]) }
-        if m("go back|back") != nil { return ("chrome", ["action": "back"]) }
-        if m("go forward") != nil { return ("chrome", ["action": "forward"]) }
-        if m("(?:reload|refresh)(?: (?:the |this )?(?:page|tab))?") != nil { return ("chrome", ["action": "reload"]) }
+        // In another app these are that app's, not those of a browser behind it
+        if m("go back|back") != nil { return away ? nil : ("chrome", ["action": "back"]) }
+        if m("go forward") != nil { return away ? nil : ("chrome", ["action": "forward"]) }
+        if m("(?:reload|refresh)(?: (?:the |this )?(?:page|tab))?") != nil { return away ? nil : ("chrome", ["action": "reload"]) }
         if let g = m("close (?:the |my )?(.+) tab") { return ("chrome", ["action": "close", "target": g[0]]) }
         if let g = m("(?:open|go to|go in|go into|switch to|pull up|click on|click|show)(?: up)?(?: me)? (?:the |my |our )?(.+?)(?: discord)? server(?: (?:on|in) discord)?|(?:open|go to|switch to|pull up)(?: up)? (?:the |my |our )?(.+?) discord") {
             let n = g[0].isEmpty ? g[1] : g[0]

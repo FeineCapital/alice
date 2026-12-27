@@ -222,7 +222,7 @@ enum Mac {
     // MARK: playback through the media keys
 
     /// True while Chrome is sending sound to a speaker.
-    static func chromeIsPlaying(_ prefix: String = chromeID) -> Bool {
+    static func chromeIsPlaying(_ prefix: String = chromeID, but not: String? = nil) -> Bool {
         var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size = UInt32(0)
         let sys = AudioObjectID(kAudioObjectSystemObject)
@@ -237,10 +237,13 @@ enum Mac {
             n = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
             a.mSelector = kAudioProcessPropertyBundleID
             guard AudioObjectGetPropertyData(id, &a, 0, nil, &n, &name) == noErr, let b = name?.takeRetainedValue() as String? else { continue }
-            if b.hasPrefix(prefix) { return true }
+            if b.hasPrefix(prefix), b != not { return true }
         }
         return false
     }
+
+    /// Any sound at all, apart from her own.
+    static func sounds() -> Bool { chromeIsPlaying("", but: Bundle.main.bundleIdentifier) }
 
     private static var lastMedia = (action: "", at: Date.distantPast)
     /// Same as the media keys on the keyboard. Play and pause share one key, so check first which way it would go.

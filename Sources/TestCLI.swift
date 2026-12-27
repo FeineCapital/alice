@@ -15,6 +15,17 @@ import AppKit
         func ok(_ t: Bool, _ n: String) { if !t { bad += 1; print("FAIL", n) } }
         func f(_ s: String, _ want: String, site: String? = nil) { let g = Fast.match(s, site: site).map { x in x.tool + " " + x.input.sorted { $0.key < $1.key }.map { "\($0.value)" }.joined(separator: " ") } ?? "claude"; ok(g == want, "'\(s)' gave '\(g)', expected '\(want)'") }
         f("open youtube", "chrome open youtube"); f("pause the music", "site pause media"); f("play the music", "site resume media"); f("next song", "site next media"); f("skip the ad", "site skip youtube")
+        // The same short words mean the music, or what the two of them are in the middle of
+        for w in ["play", "keep playing", "resume", "unpause", "next", "skip", "skip this", "stop playing"] {
+            ok(Fast.match(w) != nil, "'\(w)' is the music when nothing else is going on")
+            Fast.busy = true; ok(Fast.match(w) == nil, "'\(w)' in a game isn't the music"); Fast.player = true; ok(Fast.match(w) != nil, "'\(w)' with a player in front is"); Fast.busy = false; Fast.player = false
+        }
+        Fast.busy = true; f("pause", "site pause media"); Fast.working = true; f("pause", "claude"); f("pause the music", "site pause media"); f("play the music", "site resume media"); f("next song", "site next media"); f("skip this song", "site next media"); f("play the next hand", "claude"); f("play poker", "claude"); f("keep playing poker", "claude"); Fast.busy = false; Fast.working = false
+        Fast.sounding = { false }; f("next", "claude"); f("next song", "site next media"); Fast.sounding = { true }
+        Fast.away = true; for w in ["go back", "back", "refresh"] { f(w, "claude") }; f("full screen", "mac full screen"); f("new tab", "chrome new"); Fast.away = false; f("go back", "chrome back"); f("refresh the page", "chrome reload")
+        f("like this", "claude"); f("like this", "site like soundcloud", site: "soundcloud"); f("like this song", "site like soundcloud"); f("full screen", "site fullscreen youtube"); Fast.here = "www.example.com"; f("full screen", "mac full screen"); Fast.here = "www.youtube.com"; f("full screen", "site fullscreen youtube"); Fast.here = nil
+        ok(Fast.plays(host: "music.youtube.com") && Fast.plays(host: "open.spotify.com") && !Fast.plays(host: "poker.example.com") && !Fast.plays(host: "notyoutube.com") && !Fast.plays(host: nil), "what a player is")
+        ok(Safety.go(on: true, label: "table to clear hand", place: "Game", text: "", chat: false, said: ["play for me"]) == .now && Safety.go(on: true, label: "Clear all history", place: "Settings", text: "", chat: false, said: ["play for me"]) == .ask, "clearing a table is not deleting")
         f("play my likes", "site likes soundcloud"); f("play drake on soundcloud", "site play drake soundcloud"); f("search lofi", "site search lofi youtube", site: "youtube"); f("play the first one", "site first youtube", site: "youtube")
         f("volume 40", "volume 40"); f("mute", "volume true"); f("ten minute timer", "timer 10.0"); f("close this tab", "chrome close"); f("text mom I'm late", "claude"); f("delete this email", "claude"); f("open gmail and read the latest", "claude")
         func live(_ s: String, _ want: Int, _ rest: String) {

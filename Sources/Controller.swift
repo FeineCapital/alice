@@ -45,10 +45,32 @@ final class Controller: NSObject, NSApplicationDelegate {
         #if TESTCLI
         ctx = ProcessInfo.processInfo.environment["APP"]
         #endif
-        lookAhead()
+        around(); lookAhead()
         utterance = id; live = Live(site: site, app: site == "discord" ? nil : ctx); replaces = task != nil && !going; early = (-2, "", 0)
         goesOn = !going && task != nil && current?.fast == nil && !did && Date().timeIntervalSince(endedAt) < 3
         if let t = typist { t.again() }
+    }
+    /// What they are in the middle of, so that a short "keep playing" or "next" is understood the way a person would.
+    private func around() {
+        Fast.working = task != nil && current?.fast == nil; Fast.busy = Fast.working || Date().timeIntervalSince(workedAt) < 600
+        #if !TESTCLI
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        Fast.away = front != nil && front != Pages.app && front != Bundle.main.bundleIdentifier; Fast.sounding = Mac.sounds
+        Fast.player = Fast.away ? Fast.plays(app: front) : Fast.plays(host: Fast.here)
+        #endif
+    }
+    /// When she last did something for them that wasn't playing music or a video.
+    private var workedAt = Date.distantPast
+    private func remember(_ steps: [(tool: String, input: [String: Any])], quick: Bool = false) {
+        if steps.contains(where: { $0.tool == "site" && ["youtube", "soundcloud", "media"].contains(($0.input["site"] as? String ?? "").lowercased()) }) { workedAt = .distantPast }
+        else if !quick, steps.contains(where: { Status.acts($0.tool, $0.input) }) { workedAt = Date() }
+    }
+    /// The page in front is another one than the site from before, so what they say isn't about that site. Music goes on in the background, unless they are busy with something else.
+    private func moved() {
+        guard let s = site, let h = place?.host, !h.isEmpty, live.done.isEmpty, Date().timeIntervalSince(tools.opened) > 4 else { return }
+        func base(_ h: String) -> String { h.components(separatedBy: ".").suffix(2).joined(separator: ".") }
+        guard let own = Mac.sites[s].flatMap({ URL(string: $0)?.host }), base(own) != base(h), Fast.busy || !["youtube", "soundcloud"].contains(s) else { return }
+        site = nil; live.left()
     }
     /// She opens things and looks things up while the user is still talking. Anything that can't be undone waits until it is clear that they are done.
     func sure(_ tool: String, _ a: [String: Any]) async throws {
@@ -112,11 +134,11 @@ final class Controller: NSObject, NSApplicationDelegate {
         #if TESTCLI
         // Tests never look into the user's own Chrome
         let e = ProcessInfo.processInfo.environment
-        if e["CHROME_ID"] == nil { place = e["PLACE"].map { let p = $0.components(separatedBy: "|"); return (p[0], p[1], p[1].components(separatedBy: "/")[0], []) }; Fast.here = place?.host; placed = Date(); return }
+        if e["CHROME_ID"] == nil { place = e["PLACE"].map { let p = $0.components(separatedBy: "|"); return (p[0], p[1], p[1].components(separatedBy: "/")[0], []) }; Fast.here = place?.host; Fast.player = Fast.plays(host: Fast.here); placed = Date(); moved(); return }
         #else
         guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Pages.app else { place = nil; Fast.here = nil; placed = Date(); return }
         #endif
-        let p = await tools.pages.whereabouts(); place = p; Fast.here = p?.host; placed = Date()
+        let p = await tools.pages.whereabouts(); place = p; Fast.here = p?.host; Fast.player = Fast.plays(host: p?.host); placed = Date(); moved()
     }
     /// A look at the screen while they are still talking, so it is ready when they are done. It stays on the Mac unless a task needs it.
     private var ahead: (look: Task<Tools.Scene, Never>, at: Date)?
@@ -402,7 +424,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     /// Typed text, or a spoken answer to a question.
     func heard(_ text: String) {
         if reply != nil { answer(text); return }
-        live = Live(site: site); utterance = -1; goesOn = false; early = (-2, "", 0)
+        around(); live = Live(site: site); utterance = -1; goesOn = false; early = (-2, "", 0)
         finished(text)
     }
 
@@ -444,7 +466,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     }
     /// Words with a meaning of their own, which wait for the end of the sentence.
     private func special(_ k: String) -> Bool {
-        [Live.stops, Live.goOn, Live.didIt, Live.updates, Live.settings, Live.offs, Live.goodbyes, Live.chatter].contains { $0.contains(k) } || Live.isFix(k, recent: true) || Live.isReport(k)
+        [Live.stops, Live.goOn, Live.didIt, Live.updates, Live.settings, Live.offs, Live.goodbyes, Live.chatter].contains { $0.contains(k) } || Fast.working && !Fast.player && Live.holds.contains(k) || Live.isFix(k, recent: true) || Live.isReport(k)
     }
     /// Gives Claude what is left of a sentence. `again`: it had only the beginning so far.
     private func hand(_ l: Live, _ text: String, again: Bool) {
@@ -541,6 +563,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         if nothingYet, Live.stops.contains(whole) || warning && ["no", "nope", "don't", "dont", "wait", "cancel", "keep it", "never mind", "nevermind", "no don't", "no stop", "no wait"].contains(whole) { if task != nil { Log.action("task stopped by user"); cancelTask(); rest(); pill.say("Stopped") } else { bubble.hide(); tools.pages.halt(); rest() }; return }
         if nothingYet, handing, Live.goOn.contains(whole) || Live.didIt.contains(whole) { handed = true; return }
         if nothingYet, task != nil, paused, Live.goOn.contains(whole) { paused = false; watch(); go(.working); return }
+        if nothingYet, task != nil, !paused, current?.fast == nil, !Fast.player, Live.holds.contains(whole) { hold("paused, the user said so"); return }
         if nothingYet, Live.updates.contains(whole) { updater.install(); if task == nil { rest() }; return }
         if nothingYet, Live.settings.contains(whole) { dash.show(); if task == nil { rest() }; return }
         if nothingYet, Live.offs.contains(whole) { turnOff(); return }
@@ -576,7 +599,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         for c in calls {
             // Volume, timers and playback don't disturb a task that is already running.
             if task != nil, current?.fast == nil, ["volume", "timer", "note", "mac_info"].contains(c.tool) || c.input["site"] as? String == "media" {
-                Task { do { let r = try await tools.run(c.tool, c.input); if Answers.tools.contains(c.tool), let t = r as? String { bubble.fail(t) } } catch { bubble.fail(error.localizedDescription) } }
+                Task { do { let r = try await tools.run(c.tool, c.input); if Answers.tools.contains(c.tool) || c.input["site"] as? String == "media", let t = r as? String, t != "Done." { bubble.fail(t) } } catch { bubble.fail(error.localizedDescription) } }
             } else if joins(sentence) { continue     // it goes with what she is doing
             } else { submit(Job(text: sentence, fast: c, note: ""), sentence: sentence) }
         }
@@ -663,6 +686,9 @@ final class Controller: NSObject, NSApplicationDelegate {
                 try await checkpoint()
                 do {
                     let r = try await tools.run(f.tool, f.input)
+                    // "Already playing": then it wasn't about the music, and doing nothing without a word looks like she didn't hear it
+                    if f.input["site"] as? String == "media", let t = r as? String, t != "Done." { throw Failure(t) }
+                    remember([(f.tool, f.input)], quick: true)
                     guard Answers.tools.contains(f.tool), let t = r as? String, !t.contains("Stop here") else { brain.quick(j.text, nil); return nil }
                     Log.debug("answer: \(t)"); brain.quick(j.text, t)
                     return t
@@ -676,6 +702,7 @@ final class Controller: NSObject, NSApplicationDelegate {
                     // Missing permissions and setup need the user, so there is no point asking Claude.
                     if error.localizedDescription.contains("access") || error.localizedDescription == Pages.off.msg { throw error }
                     if f.tool == "page_act" { prompt = "\(j.text)\n(It isn't clear which one on the page that is. Have a look.)" }
+                    else if f.input["site"] as? String == "media" { prompt = "\(j.text)\n(This was taken to be about music: \(error.localizedDescription) Maybe they mean something else, such as what the two of you were just doing.)" }
                     else if f.tool == "press" { prompt = "\(j.text)\n(Nothing on screen is called exactly that, or several things are.)" }
                     else { prompt = "Do only this step: \(f.tool) \(f.input). It just failed: \(error.localizedDescription)\n(It came from the sentence: \"\(j.text)\". The other parts are handled separately.)" }
                 }
@@ -688,7 +715,8 @@ final class Controller: NSObject, NSApplicationDelegate {
             // What she had just asked, unless something from a page or a message could be in it
             let answers = Date().timeIntervalSince(answeredAt) < 180 && !tools.outsideLately ? question : nil
             if Date().timeIntervalSince(placed) > 2.5 { await lookAround() }
-            if sees.isEmpty, Brain.aboutPage(current?.text ?? j.text) { sees = tools.shown(await sceneNow()) }
+            // "Next", "again", "keep playing": in the middle of something, that is about what is on the screen
+            if sees.isEmpty, Brain.aboutPage(current?.text ?? j.text) || Fast.busy && j.fast == nil && j.text.split(separator: " ").count < 4 { sees = tools.shown(await sceneNow()) }
             let native = place == nil ? await tools.windowName() : nil
             let where_ = place.map { ", page in front: \"\($0.title.prefix(120))\" (\($0.at.prefix(160)))" + ($0.others.isEmpty ? "" : ", other open sites: \($0.others.joined(separator: " "))") } ?? native.map { ", window: \"\($0.prefix(120))\"" } ?? ""
             let quiet = asks.suffix(3).contains(true) ? ", don't ask anything back this time" : ""
@@ -698,6 +726,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             asked = true
             // What goes along here is listed on the privacy page (docs/privacy.html), the front page and in the README. Anything new has to be added there too.
             let t = try await brain.run(prompt, context: "\(df.string(from: Date())), front app: \(front)\(where_)\(quiet)\(Answers.home.map { ", user's city: \($0.label)" } ?? "")\(site.map { ", current site: \($0)" } ?? ""), screen access: \(AX.canSee ? "on" : "off"), bypass permissions: \(autoSend ? "on" : "off")", sees: sees, tools: tools, checkpoint: checkpoint, heardOut: heardOut)
+            remember(brain.did)
             let all = current?.text ?? j.text      // with what was added on the way
             if let t { Log.debug("answer: \(t)"); answeredAt = Date(); question = t.hasSuffix("?") ? t : nil; asks = (asks + [question != nil]).suffix(6) }
             if j.fast == nil {
@@ -713,7 +742,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             }
             if all == j.text { learn(j, t) }
             return t
-        } catch is CancellationError { if j.fast == nil { Notes.heard(j.text, after: nil); noteSoon() }; return nil } catch {
+        } catch is CancellationError { if j.fast == nil { remember(brain.did); Notes.heard(j.text, after: nil); noteSoon() }; return nil } catch {
             Log.action("error: \(error.localizedDescription)")
             return caught(error.localizedDescription, j.text)
         }
@@ -819,15 +848,16 @@ final class Controller: NSObject, NSApplicationDelegate {
             let typed = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) < since
             let moved = hypot(m.x - watchMouse.x, m.y - watchMouse.y) > 25 && CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .mouseMoved) < 1
             if typed || moved {
-                paused = true
-                Log.action("paused, user took over")
-                go(.paused)
-                pauseDrop?.cancel()
-                let w = DispatchWorkItem { [weak self] in if self?.state == .paused { self?.cancelTask(); self?.rest() } }
-                pauseDrop = w
-                DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: w)
+                hold("paused, user took over")
             }
         }
+    }
+    private func hold(_ why: String) {
+        paused = true; Log.action(why); go(.paused)
+        pauseDrop?.cancel()
+        let w = DispatchWorkItem { [weak self] in if self?.state == .paused { self?.cancelTask(); self?.rest() } }
+        pauseDrop = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: w)
     }
 
     // MARK: questions

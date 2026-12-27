@@ -487,7 +487,14 @@ final class Tools {
         let inside = await pages.ready()
         if inside, site == "discord" { return try await ext("site.discord.\(action)", a) }
         if site == "discord", let r = try await discordByKeyboard(action, a) { return r }
-        if ["media", "youtube", "soundcloud"].contains(site), ["pause", "resume", "next", "previous"].contains(action) { return try Mac.mediaKey(action) }
+        if ["media", "youtube", "soundcloud"].contains(site), ["pause", "resume", "next", "previous"].contains(action) {
+            let r = try Mac.mediaKey(action)
+            #if !TESTCLI
+            // The key was pressed, but was there anything to play?
+            if action == "resume", r == "Done." { for _ in 0..<20 { try await Task.sleep(nanoseconds: 100_000_000); if Mac.sounds() { return r } }; throw Failure("Nothing started to play.") }
+            #endif
+            return r
+        }
         if site == "youtube", action == "fullscreen" {
             guard AX.trusted(prompt: true) else { throw AX.needAccess }
             try await Mac.chromeOpen(URL(string: "https://www.youtube.com/")!, reuse: .switch)

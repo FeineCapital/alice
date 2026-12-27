@@ -10,6 +10,8 @@ struct Live {
     private var last: Fast.Call?, guessed = false
 
     init(site: String?, app: String? = nil) { self.site = site; self.app = app }
+    /// They are somewhere else by now, so "search" and "play" no longer go to the site from before.
+    mutating func left() { if done.isEmpty { site = nil } }
 
     /// Words meant for a text box. They are typed while they are being said.
     struct Dictation { let from: Int, send: Bool, app: String? }
@@ -235,7 +237,7 @@ struct Live {
     /// "Search on YouTube", and then a breath: what to search for is still coming.
     static func waits(_ s: String) -> Bool { key(s).range(of: "^(?:.* )?(?:search|look up|find)(?: up)?(?: for)?(?: me)?(?: (?:on|in) \\w+)?(?: for)?$|^(?:.* )?(?:play|put on)(?: me)? (?:on|in) \\w+$", options: .regularExpression) != nil }
     /// Short things that are whole as they are, such as yes, send it or stop.
-    private static let whole: Set<String> = stops.union(offs).union(goodbyes).union(settings).union(updates).union(goOn).union(didIt).union(chatter)
+    private static let whole: Set<String> = stops.union(offs).union(goodbyes).union(settings).union(updates).union(goOn).union(holds).union(didIt).union(chatter)
         .union(["yep", "yup", "sure", "nope", "send", "send it", "yes send it", "post it", "delete it", "do it", "yes please", "no thanks", "don't", "keep it"])
     /// How long someone may be silent before the sentence counts as over. People stop for a moment while they think, more so in a long one.
     /// Nobody waits for this: Alice starts on it after a short breath, and only does things that can't be undone once it is over.
@@ -254,7 +256,9 @@ struct Live {
                                         "you can go", "go away", "thanks that's all", "thank you that's all", "stop alice", "thanks bye"]
     static let stops: Set<String> = ["stop", "cancel", "never mind", "nevermind", "stop it", "stop that", "cancel that", "forget it"]
     static let didIt: Set<String> = ["done", "i did it", "i did", "did it", "all done", "okay done", "it's done", "i'm in", "go ahead"]
-    static let goOn: Set<String> = ["continue", "go on", "keep going", "carry on", "resume"]
+    static let goOn: Set<String> = ["continue", "go on", "keep going", "carry on", "resume", "unpause", "keep playing"]
+    /// Said while she works: she stops where she is, and "continue" goes on from there.
+    static let holds: Set<String> = ["pause", "pause it", "pause that", "pause for a second", "pause for a sec", "pause for a minute", "take a break"]
     static let chatter: Set<String> = ["yeah", "yes", "okay", "ok", "thanks", "thank you", "thanks alice", "thank you alice", "cool", "nice", "perfect", "great", "good", "hmm", "mhm", "oh", "wow", "right", "no", "huh"]
     /// "that's a bug", "report a bug, it opened the wrong tab"
     static func isReport(_ k: String) -> Bool { k.range(of: "^(?:i found |there's |that's |that was |this is |report |log |save )(?:a |the |this |that |another )?(?:small |little |big )?bug\\b", options: .regularExpression) != nil }
