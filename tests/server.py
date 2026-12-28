@@ -135,9 +135,9 @@ b.addEventListener('input',()=>log(v()));b.addEventListener('keydown',e=>{if(e.k
             e = [{"file": "Safety.swift", "old": "enum Safety", "new": "enum Safety2"}, {"file": "Fast.swift", "old": "enum Fast {", "new": "enum Fast { let"}, {"file": "Fast.swift", "old": "enum Fast {", "new": "enum Fast {  // fixed"}][n]
             return s.out(200, "application/json", json.dumps(tool("propose_fix", {"can_fix": True, "summary": "Test fix.", "edits": [e]}, "f%d" % n)).encode())
         for c in last:
-            if c["type"] == "text" and c["text"].startswith("[Th"): print("  CAME ALONG:", c["text"][:70], flush=True)
+            if c["type"] == "text" and c["text"].startswith(("[The page", "[The window", "[Their screen")): print("  CAME ALONG:", c["text"][:70], flush=True)
             if c["type"] == "image": print("  CAME ALONG: picture, %d KB" % (len(c["source"]["data"]) * 3 // 4096), flush=True)
-        txt = next((c["text"] for c in last if c["type"] == "text" and not c["text"].startswith("[Th")), None) if any(c["type"] == "text" and c["text"].startswith("[Th") for c in last) else txt
+        txt = next((c["text"] for c in last if c["type"] == "text" and not c["text"].startswith(("[The page", "[The window", "[Their screen"))), None) if any(c["type"] == "text" and c["text"].startswith(("[The page", "[The window", "[Their screen")) for c in last) else txt
         more = " ".join(c["text"] for c in last if c["type"] == "text")
         for k, w in (("asked you to remember:", "MEMORY"), ("Your own notes about them", "NOTES"), ("[Coming up:", "COMING UP"), ("conversation so far today", "EARLIER"), ("it was handled right away:", "MEANWHILE")):
             if k in more: print("  %s SENT:" % w, more.split(k)[1].strip()[:260].replace("\n", " / "), flush=True)
