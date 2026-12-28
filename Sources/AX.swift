@@ -78,7 +78,7 @@ final class AX {
         return (get(r, kAXWindowsAttribute) as? [AXUIElement] ?? []).contains { let t = str($0, kAXTitleAttribute); return !t.isEmpty && !t.hasPrefix("Who") && t != "Google Chrome" }
     }
     static func press(_ p: Profile) { AXUIElementPerformAction(p.item, kAXPressAction as CFString) }
-    /// "chase", "feine network" and "the hex one" all find their profile. Names look like "Chase (Feine)".
+    /// "sam", "design team" and "the work one" all find their profile. Names look like "Sam (Work)".
     static func pick(_ said: String, _ names: [String]) -> Int? {
         let want = said.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         func score(_ n: String) -> Double {
