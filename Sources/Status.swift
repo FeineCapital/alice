@@ -55,7 +55,7 @@ enum Status {
             let s = p.trimmingCharacters(in: CharacterSet(charactersIn: " .,!?")).replacingOccurrences(of: lead, with: "", options: .regularExpression)
             func has(_ p: String) -> Bool { s.range(of: p, options: .regularExpression) != nil }
             if Eyes.wanted(p) != nil { look = true }
-            else if has("^(?:read|summari[sz]e|skim|go over)\\b|\\bwhat (?:does|do|did) .*\\bsays?\\b|^what(?:'s| is) (?:on|in) (?:this|the|my) (?:page|article|email|message|post|site|website)\\b") { read = true }
+            else if has("^(?:read|summari[sz]e|skim|go over)\\b|\\bwhat (?:does|do|did) .*\\bsays?\\b|^what(?:'s| is) (?:on|in) (?:this|the|my) (?:page|article|email|message|post|site|website|calendar|schedule|inbox)\\b") { read = true }
             else if has("^(?:tell me|let me know|explain|find out|what|who|when|where|which|why|how|is|are|was|were|does|do (?:i|you|we|they)|did|am i|have (?:i|you)|you)\\b") { continue }
             else if Brain.isTask(s) { return plain }
         }
