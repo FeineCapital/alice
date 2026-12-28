@@ -93,19 +93,26 @@ enum Notes {
         s.split(separator: " ").count > 2 && s.range(of: "\\b(?:i|i'm|i've|i'll|i'd|im|my|mine|me|we|we're|we've|we'll|our|us|he|she|his|her|he's|she's|they|their)\\b", options: [.regularExpression, .caseInsensitive]) != nil
     }
     /// Something the user said to her, once it has been dealt with. `after`: the question of hers it answered, when nothing from outside could be in it.
-    static func heard(_ said: String, after question: String?) {
+    static func heard(_ said: String, after question: String?, did: [(tool: String, input: [String: Any])] = []) {
         let s = said.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\n", with: " ")
-        guard !isPrivate(s), question != nil || maybe(s) else { return }
+        guard !isPrivate(s), question != nil || maybe(s) || did.count > 1 else { return }
         // A sentence that went on after a pause comes again as a whole
         held.removeAll { s.contains($0) }
-        held = (held + [(question.map { "(You had asked: \($0)) " } ?? "") + String(s.prefix(700))]).suffix(8)
+        held = (held + [(question.map { "(You had asked: \($0)) " } ?? "") + String(s.prefix(700)) + how(did)]).suffix(8)
     }
     static func dropHeld() { held = [] }
+    /// Which way she did it. Only names of sites and apps she knows, never words from a page.
+    private static func how(_ did: [(tool: String, input: [String: Any])]) -> String {
+        var out: [String] = []
+        for d in did { let t = ((d.input["target"] ?? d.input["site"]) as? String ?? "").lowercased(), n = d.tool == "open_app" ? (d.input["name"] as? String ?? "").filter { $0.isLetter || $0 == " " } : Mac.sites[t] != nil ? t : ""; let w = n.isEmpty ? d.tool : "\(d.tool) \(n.prefix(30))"; if out.last != w { out.append(w) } }
+        return out.isEmpty ? "" : " (You did this for them, in \(did.count) steps: \(out.prefix(10).joined(separator: ", ")))"
+    }
 
     static let model = "claude-haiku-5-5"
     private static let guide = """
     You are the private memory of a voice assistant. You get what one person just said to it, in their own words, and the notes you have about them. Decide what a good friend would still want to know in a few weeks: people and who they are to them, plans, purchases, dates, deadlines, things that run out, places, work, health, likes and dislikes, what is going on in their life. Speech recognition makes small mistakes, so fix obvious ones.
-    Leave every list empty for commands to a computer, questions, opinions about the assistant, jokes, guesses, passing remarks and things you already have.
+    Learn how they like things done, too. When it will hold for the next time, note it for that kind of thing and never for one page or one day: what they always want taken care of, what they corrected and how they want it instead, what they chose when there was a choice, what they mean by a word. "When looking for a place to stay, gives city, dates and guests and wants all of it filled in." "By the chat they mean their stream's chat." When you learn more about something you have, change that note and don't add another one like it.
+    Leave every list empty for a plain one-off command, questions, jokes, guesses, passing remarks and things you already have.
     add: new things, one fact per note, only what they said and nothing you concluded. Short and plain, starting without a subject, and "their" for the person: "Brother Sam is allergic to peanuts." "Works at their uncle's bakery." Put real dates in place of words such as tomorrow or next Friday, counted from today.
     until: only for something that runs out or happens on a day: its last day as 2027-01-25, or as +30 for 30 days from today. A purchase, a person, a preference, a birthday or anything else that stays true has null. So "bought a road bike and got a free 60 day tune-up" is two notes: "Bought a road bike." with null, and "Has a free tune-up from the bike shop." with +60.
     change: when something you have moved, turned out differently or got more precise, give the whole new text for that id instead of adding another one. drop: ids of notes that are over or that they took back.

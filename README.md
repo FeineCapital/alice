@@ -7,11 +7,12 @@
 
 A voice assistant for your Mac. Say "Alice", then keep talking. She stays with you until you say "turn off".
 
-- **Starts before you finish.** "Open YouTube and play a song" opens YouTube while you are still on the second half.
+- **Works while you talk.** She starts as soon as she knows enough, and takes in the rest as you say it.
+- **Helps you further.** When something is done and there is a useful next step, she says so in one short line. When you don't go into it, she holds back.
 - **Works in Chrome with nothing to install there:** YouTube, SoundCloud, Gmail, X, Discord, and any other page.
 - **Answers in a small bubble:** weather, battery, scores, whatever you ask.
 - **Does the easy things by herself.** Opening things, tabs, folders, volume, sums and timers run on your Mac without Claude, so they are instant and free.
-- **Remembers what matters.** Mention that your brother can't eat peanuts and she notes it down, on your Mac. Read or delete her notes in her dashboard.
+- **Remembers what matters.** Mention that your brother can't eat peanuts and she notes it down, on your Mac. She also learns how you like things done, and does them that way next time. Read or delete her notes in her dashboard.
 - **Asks before anything goes out.** Every message, post, delete or payment shows you the exact text and who it goes to, and waits for your OK. Turn on **Bypass permissions** in her dashboard and she does what you tell her right away, with nothing to click. Say "stop" and she stops. Buying something still needs you to say yes. Reposts, likes and bookmarks happen as soon as you ask for them, since each one can be undone. She never types passwords or card numbers.
 - **Leaves "I am a human" checks to you.** When a site wants a real person, Alice asks you for that one click, then carries on.
 - **Light.** A small native Swift app that sits near zero CPU while it waits. Speech is recognized on your Mac.

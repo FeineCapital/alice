@@ -37,7 +37,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     /// What she already started on after a short breath, before the sentence was over.
     private var early: (id: Int, text: String, tries: Int) = (-2, "", 0), latest = ""
     /// More words came in than she has started on.
-    private var stillTalking: Bool { speaking && (goesOn || early.id == utterance && early.text != latest && early.text != Live.before(latest)) && Date().timeIntervalSince(spokeAt) < 4 }
+    private var stillTalking: Bool { speaking && (goesOn || early.id == utterance && early.text != latest) && Date().timeIntervalSince(spokeAt) < 4 }
     /// Typing along with what is being said.
     private var typist: Typist?, typedAt = Date.distantPast
     private func begins(_ id: Int) {
@@ -45,7 +45,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         #if TESTCLI
         ctx = ProcessInfo.processInfo.environment["APP"]
         #endif
-        around(); lookAhead()
+        reacted(); around(); lookAhead()
         utterance = id; live = Live(site: site, app: site == "discord" ? nil : ctx); replaces = task != nil && !going; early = (-2, "", 0)
         goesOn = !going && task != nil && current?.fast == nil && !did && Date().timeIntervalSince(endedAt) < 3
         if let t = typist { t.again() }
@@ -128,7 +128,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         if first { watch() }
     }
     /// The page in front, looked up as soon as they start to talk.
-    private var place: (title: String, at: String, host: String, others: [String])?, placed = Date.distantPast, asks: [Bool] = []
+    private var place: (title: String, at: String, host: String, others: [String])?, placed = Date.distantPast
     private func lookAround() async {
         #if TESTCLI
         // Tests never look into the user's own Chrome
@@ -241,6 +241,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         pill.onSubmit = { [weak self] in self?.heard($0) }
         pill.onClick = { [weak self] in self?.dash.show() }
         // An answer shows while it is being written. Once she does something, the pill says it all, so her words wait until it is clear that they are more than "done".
+        brain.talking = { [weak self] in guard let s = self else { return false }; return s.speaking && Date().timeIntervalSince(s.spokeAt) < 4 }
         brain.onWords = { [weak self] t in guard let s = self, s.task != nil, s.reply == nil, !s.worked, !s.stillTalking, !(s.speaking && Date().timeIntervalSince(s.spokeAt) < 3) else { return }; s.bubble.type(t) }
         brain.onStep = { [weak self] _ in guard let s = self, s.reply == nil else { return }; s.bubble.settle() }
         bubble.onWrite = { [weak self] in self?.feel() }
@@ -421,7 +422,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     /// Typed text, or a spoken answer to a question.
     func heard(_ text: String) {
         if reply != nil { answer(text); return }
-        around(); live = Live(site: site); utterance = -1; goesOn = false; early = (-2, "", 0)
+        reacted(); around(); live = Live(site: site); utterance = -1; goesOn = false; early = (-2, "", 0)
         finished(text)
     }
 
@@ -443,22 +444,21 @@ final class Controller: NSObject, NSApplicationDelegate {
         let calls = live.feed(text, stable: stable, settled: settled)
         if live.dictation != nil { if !calls.isEmpty { run(calls, sentence: text) }; along(id, text, settled: stable, final: false); return }
         if stable, !settled, calls.isEmpty, let g = live.guess(text) { tools.headStart(g) }
-        if calls.isEmpty, task == nil, live.done.isEmpty, live.dictation == nil, heading.id != id, let s = Self.heads(text) {
-            // "I need a place in Miami on Airbnb for": the site opens the moment it is named
-            heading = (id, s); run([("chrome", ["action": "open", "target": s])], sentence: text); return
-        }
-        if calls.isEmpty {
-            // Whatever is clear so far starts now, while they go on talking
-            if !stable, early.id != id, heading.id == id || !live.done.isEmpty, let part = Live.clause(text) { startEarly(id, part); return }
-            if let part = Live.before(text) { if settled || Live.opens(part) { startEarly(id, part) } }
-            else if settled || stable && Live.opens(text) { startEarly(id, text) }
-            return
-        }
+        if calls.isEmpty { if enough(text, stable, settled) { startEarly(id, text) }; return }
         Log.debug("live \"\(text)\"")
         run(calls, sentence: text)
     }
 
-    /// A short breath: whatever needs Claude starts now. If more words follow, she starts over with all of them.
+    /// Is this enough to go on with, while they are still talking? She begins as soon as it is clear that there is something to do,
+    /// and from then on every few new words go straight to her. The same for anything they could ask.
+    private func enough(_ text: String, _ stable: Bool, _ settled: Bool) -> Bool {
+        func count(_ s: String) -> Int { s.split(separator: " ").count }
+        if settled { return true }
+        if early.id == utterance { let new = count(text) - count(early.text); return stable ? new > 0 : new >= 4 }
+        let rest = live.rest; guard live.guess(text) == nil, count(rest) >= (stable ? 4 : 7) else { return false }      // a quick command may still come of it
+        return !live.done.isEmpty || Brain.isTask(rest) || Reply.asks(rest) || rest.range(of: "\\bi(?:'m| am|'d| would)? (?:need|want|like|looking|trying|have to|gotta|got to)\\b", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+    /// If more words follow, they join what she is doing.
     private func startEarly(_ id: Int, _ text: String) {
         guard early.id != id || early.text != text && early.tries < 60, !Live.dangling(text) else { return }
         var l = live
@@ -475,8 +475,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         if joins(text) { return }
         var note = ""
         // "Find me a home in Virginia on Airbnb": the site opens now, and Claude goes on from there
-        if heading.id == utterance { note += "\n(\(heading.site) was just opened for this.)" }
-        else if !again, l.done.isEmpty, let site = Self.named(text) { run([("chrome", ["action": "open", "target": site])], sentence: text); note += "\n(\(site) was just opened for this.)" }
+        if !again, l.done.isEmpty, let site = Self.named(text) { run([("chrome", ["action": "open", "target": site])], sentence: text); note += "\n(\(site) was just opened for this.)" }
         if !l.done.isEmpty { note += "\n(The whole sentence was: \"\(text)\". Already done: \(l.done.joined(separator: "; ")). Do only the rest.)" }
         if again {
             note += Self.joined
@@ -489,21 +488,12 @@ final class Controller: NSObject, NSApplicationDelegate {
     private static let on = try! NSRegularExpression(pattern: "\\b(?:on|onto|to|at|in|through|using|from) (?:the )?(\(Mac.sites.keys.filter { $0.count > 2 && !["google", "home", "claude", "discord", "chatgpt", "gemini", "grok", "medium"].contains($0) }.sorted { $0.count > $1.count }.map(NSRegularExpression.escapedPattern).joined(separator: "|")))\\b", options: .caseInsensitive)
     /// The one site a task is about, when it isn't the page in front already.
     static func named(_ text: String) -> String? {
-        let t = plainSite(text)
+        let t = text.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\\bair ?(?:bnb|b ?(?:n|and|&) ?b)\\b", with: "airbnb", options: [.regularExpression, .caseInsensitive])
         guard Brain.isTask(t) || t.range(of: "\\b(?:i need|i want|i'd like|i'm looking for|we need|looking for|get me|find me|book me) (?:a|an|some|the|to|two|three|\\d)", options: [.regularExpression, .caseInsensitive]) != nil, !t.hasSuffix("?") else { return nil }
         let hits = Set(on.matches(in: t, range: NSRange(t.startIndex..., in: t)).compactMap { Range($0.range(at: 1), in: t).map { t[$0].lowercased() } })
         guard hits.count == 1, let s = hits.first, let h = Mac.sites[s].flatMap({ URL(string: $0)?.host }), h != Fast.here else { return nil }
         return s
     }
-    private static func plainSite(_ s: String) -> String {
-        s.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\\bair ?(?:bnb|b ?(?:n|and|&) ?b)\\b", with: "airbnb", options: [.regularExpression, .caseInsensitive]).replacingOccurrences(of: "\\ban airbnb\\b", with: "a place on airbnb", options: [.regularExpression, .caseInsensitive])
-    }
-    /// The site to open while they are still talking: named in full, with more words after it, and nothing that turns it around.
-    static func heads(_ text: String) -> String? {
-        guard let s = named(text), let r = plainSite(text).range(of: s, options: [.caseInsensitive, .backwards]), plainSite(text)[r.upperBound...].contains(where: \.isLetter), text.range(of: "\\b(?:not|don['\u{2019}]?t|never|without|instead)\\b", options: [.regularExpression, .caseInsensitive]) == nil else { return nil }
-        return s
-    }
-    private var heading: (id: Int, site: String) = (-2, "")
     /// "No, not that one", "wait": that stops her at once, so it doesn't join.
     private static let turnsBack = "^(?:oh |um |uh )?(?:no|nope|don['\u{2019}]?t|do not|wait|hold on|actually|cancel|never ?mind|stop|scratch that|not|instead|i mean|i meant)\\b"
     /// The sentences that make up the job she is on.
@@ -516,7 +506,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         guard task != nil, current != nil, current?.fast == nil, typist == nil, part || text.range(of: Self.turnsBack, options: [.regularExpression, .caseInsensitive]) == nil, brain.add(utterance, text) || !asked else { return false }
         if part, let i = pieces.firstIndex(where: { $0.id == utterance }) { pieces[i].text = text } else { pieces.append((utterance, text)) }
         current?.text = pieces.map(\.text).joined(separator: " ")
-        replaces = false; goesOn = false; bubble.hide(); Log.action("more was said, and it joined the job")
+        replaces = false; goesOn = false; bubble.hide(); if !part { Log.action("more was said, and it joined the job") }
         if paused { paused = false; watch(); go(.working) }
         return true
     }
@@ -592,7 +582,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             return
         }
         if typist != nil { going(utterance, text, stable: true, settled: true, final: true); if typist != nil { return } }
-        if early.id == utterance, early.text == text || early.text == Live.before(text) { return }     // already on it
+        if early.id == utterance, early.text == text { return }     // already on it
         if utterance == -1 { replaces = task != nil }
         run(live.feed(text, final: true), sentence: text)
         if live.dictation != nil { along(utterance, text, settled: true, final: true); return }
@@ -610,7 +600,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         site = live.site
         for c in calls {
             // Volume, timers and playback don't disturb a task that is already running.
-            if task != nil, current?.fast == nil, ["volume", "timer", "note", "mac_info"].contains(c.tool) || c.input["site"] as? String == "media" {
+            if task != nil, current?.fast == nil, early.id != utterance, ["volume", "timer", "note", "mac_info"].contains(c.tool) || c.input["site"] as? String == "media" {
                 Task { do { let r = try await tools.run(c.tool, c.input); if Answers.tools.contains(c.tool) || c.input["site"] as? String == "media", let t = r as? String, t != "Done." { bubble.fail(t) } } catch { bubble.fail(error.localizedDescription) } }
             } else if joins(sentence) { continue     // it goes with what she is doing
             } else { submit(Job(text: sentence, fast: c, note: ""), sentence: sentence) }
@@ -644,7 +634,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
         replaces = false
         paused = false
-        bubble.hide()
+        bubble.hide(); helping?.cancel()
         jobs.append(job)
         if task == nil { act = nil; if !session { pill.next(job.fast == nil ? Status.job(job.text) : Status.plain) }; launch(after: old) }
         watch()
@@ -675,6 +665,36 @@ final class Controller: NSObject, NSApplicationDelegate {
         task = me
     }
 
+    /// What goes along with every request: the time, what is in front of them, and what she may do.
+    private func around(_ front: String) async -> String {
+        let native = place == nil ? await tools.windowName() : nil
+        let where_ = place.map { ", page in front: \"\($0.title.prefix(120))\" (\($0.at.prefix(160)))" + ($0.others.isEmpty ? "" : ", other open sites: \($0.others.joined(separator: " "))") } ?? native.map { ", window: \"\($0.prefix(120))\"" } ?? ""
+        let df = DateFormatter(); df.dateFormat = "EEE MMM d yyyy h:mm a"
+        return "\(df.string(from: Date())), front app: \(front)\(where_)\(shy ? ", they'd rather not be asked anything right now" : "")\(Answers.home.map { ", user's city: \($0.label)" } ?? "")\(site.map { ", current site: \($0)" } ?? ""), screen access: \(AX.canSee ? "on" : "off"), bypass permissions: \(autoSend ? "on" : "off")"
+    }
+    /// How often in a row they went past something she asked. Twice, and she holds back for a while: she is there to help, not to nag.
+    private var ignored = 0, askedAt: Date?, lastAsked = Date.distantPast
+    private var shy: Bool { ignored >= 2 && Date().timeIntervalSince(lastAsked) < 900 }
+    private func reacted() { helping?.cancel(); helping = nil; if let a = askedAt { ignored = Date().timeIntervalSince(a) < 30 ? 0 : ignored + 1; lastAsked = a; askedAt = nil } }
+    /// Something quick is done that Claude had no part in. She looks at what is there now, and says so when she can help them further. Whatever they say or do next comes first.
+    private var helping: Task<Void, Never>?
+    private func helpOut(_ said: String, _ tool: String, _ a: [String: Any]) {
+        #if TESTCLI
+        guard ProcessInfo.processInfo.environment["HELP"] != nil else { return }
+        #endif
+        guard session, !shy, ["Opening", "Searching", "Checking", "Reading"].contains(Status.word(tool, a)), a["action"] as? String != "new" else { return }
+        helping?.cancel()
+        helping = Task {
+            try? await Task.sleep(nanoseconds: 1_300_000_000)      // until it has come up
+            guard !Task.isCancelled, task == nil, !speaking else { return }
+            let s = await sceneNow(); guard !Task.isCancelled, s.text != nil || s.picture != nil else { return }
+            let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "none"
+            guard let t = await brain.offer(said, sees: tools.shown(s), context: await around(front)), !Task.isCancelled, task == nil, !speaking, session, reply == nil else { return }
+            Log.debug("offer: \(t)"); answeredAt = Date(); question = t.hasSuffix("?") ? t : nil; if question != nil { askedAt = Date() }
+            bubble.fail(t)
+        }
+    }
+
     /// Returns something to show the user, or nil when all went well.
     private func perform(_ j: Job) async -> String? {
         let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "none"
@@ -701,7 +721,7 @@ final class Controller: NSObject, NSApplicationDelegate {
                     // "Already playing": then it wasn't about the music, and doing nothing without a word looks like she didn't hear it
                     if f.input["site"] as? String == "media", let t = r as? String, t != "Done." { throw Failure(t) }
                     remember([(f.tool, f.input)], quick: true)
-                    guard Answers.tools.contains(f.tool), let t = r as? String, !t.contains("Stop here") else { brain.quick(j.text, nil); return nil }
+                    guard Answers.tools.contains(f.tool), let t = r as? String, !t.contains("Stop here") else { brain.quick(j.text, nil); helpOut(j.text, f.tool, f.input); return nil }
                     Log.debug("answer: \(t)"); brain.quick(j.text, t)
                     return t
                 }
@@ -731,22 +751,18 @@ final class Controller: NSObject, NSApplicationDelegate {
             if Date().timeIntervalSince(placed) > 2.5 { await lookAround() }
             // "Next", "again", "keep playing": in the middle of something, that is about what is on the screen
             if sees.isEmpty, Brain.aboutPage(current?.text ?? j.text) || Fast.busy && j.fast == nil && j.text.split(separator: " ").count < 4 { sees = tools.shown(await sceneNow()) }
-            let native = place == nil ? await tools.windowName() : nil
-            let where_ = place.map { ", page in front: \"\($0.title.prefix(120))\" (\($0.at.prefix(160)))" + ($0.others.isEmpty ? "" : ", other open sites: \($0.others.joined(separator: " "))") } ?? native.map { ", window: \"\($0.prefix(120))\"" } ?? ""
-            let quiet = asks.suffix(3).contains(true) ? ", don't ask anything back this time" : ""
-            let df = DateFormatter(); df.dateFormat = "EEE MMM d yyyy h:mm a"
             // What they said meanwhile is simply part of it
             if let c = current?.text, c != j.text, j.fast == nil { prompt = c + j.note }
             asked = true
             // What goes along here is listed on the privacy page (docs/privacy.html), the front page and in the README. Anything new has to be added there too.
-            let t = try await brain.run(prompt, context: "\(df.string(from: Date())), front app: \(front)\(where_)\(quiet)\(Answers.home.map { ", user's city: \($0.label)" } ?? "")\(site.map { ", current site: \($0)" } ?? ""), screen access: \(AX.canSee ? "on" : "off"), bypass permissions: \(autoSend ? "on" : "off")", sees: sees, tools: tools, checkpoint: checkpoint, heardOut: heardOut)
+            let t = try await brain.run(j.id, prompt, said: early.id == j.id ? early.text : j.text, context: await around(front), sees: sees, tools: tools, checkpoint: checkpoint, heardOut: heardOut)
             remember(brain.did)
             let all = current?.text ?? j.text      // with what was added on the way
-            if let t { Log.debug("answer: \(t)"); answeredAt = Date(); question = t.hasSuffix("?") ? t : nil; asks = (asks + [question != nil]).suffix(6) }
+            if let t { Log.debug("answer: \(t)"); answeredAt = Date(); question = t.hasSuffix("?") ? t : nil; if question != nil { askedAt = Date() } }
             if j.fast == nil {
                 brain.heard(all, t); if let d = brain.did.first { Names.learn(all, d.tool, d.input) }
                 // Silence without doing anything means it wasn't meant for her, so there is nothing to note either
-                if !brain.did.contains(where: { $0.tool == "forget" }), t != nil || !brain.did.isEmpty { Notes.heard(all, after: answers); noteSoon() }
+                if !brain.did.contains(where: { $0.tool == "forget" }), t != nil || !brain.did.isEmpty { Notes.heard(all, after: answers, did: brain.did); noteSoon() }
             }
             try await checkpoint()     // they went on talking: the answer has to fit all of it
             if worked, t.map({ Reply.onlyDone($0, asked: all) }) ?? true {
