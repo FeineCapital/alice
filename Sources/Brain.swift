@@ -1,5 +1,7 @@
 import Foundation
 
+/// Claude can't read the conversation as it is. Never shown: it starts over with everything that matters.
+struct Lost: Error { let why: String }
 struct Failure: LocalizedError { let msg: String; init(_ m: String) { msg = m }; var errorDescription: String? { msg } }
 
 /// Claude Messages API over one reused HTTP/2 connection.
@@ -111,13 +113,12 @@ final class Brain {
     private var talk: [(at: Date, line: String)] = []
     func heard(_ said: String, _ answer: String?) {
         let t = Memory.clean(said).replacingOccurrences(of: "\n", with: " "); guard !t.isEmpty else { return }
-        func step(_ d: (tool: String, input: [String: Any])) -> String {
-            let k = ["action", "target", "name", "query", "label"].compactMap { d.input[$0] as? String }
-            return ([d.tool] + k).joined(separator: " ")
-        }
-        let steps = did.suffix(3).map(step).joined(separator: ", ")
+        let steps = did.suffix(3).map(Self.step).joined(separator: ", ")
         let a: String = answer?.replacingOccurrences(of: "\n", with: " ") ?? (steps.isEmpty ? "" : "(done: \(steps))")
         talk = (talk + [(Date(), "They: \(t.prefix(400))" + (a.isEmpty ? "" : "\nYou: \(a.prefix(300))"))]).suffix(24)
+    }
+    private static func step(_ d: (tool: String, input: [String: Any])) -> String {
+        ([d.tool] + ["action", "target", "name", "query", "label", "text"].compactMap { (d.input[$0] as? String).map { String($0.prefix(80)) } }).joined(separator: " ")
     }
     /// Quick commands never reach Claude, so it hears about them with the next request. "Close it" makes sense then.
     private var aside: [String] = []
@@ -151,9 +152,9 @@ final class Brain {
         more.removeAll { $0.id == id }; more.append((id, said))
         return true
     }
-    private func joined() -> [String: Any]? {
+    private func joined(_ all: inout [String]) -> [String: Any]? {
         guard !more.isEmpty else { return nil }
-        let t = more.map { "\"\($0.text)\"" }.joined(separator: "\n"); more = []
+        let t = more.map { "\"\($0.text)\"" }.joined(separator: "\n"); all += more.map(\.text); more = []
         return ["type": "text", "text": "The user went on talking while you worked. In their own words:\n\(t)\n(It goes with what you are doing: keep what is done, and change or add only what this changes. If it corrects you, follow it. If it is something new, do it too. If it is only background sound, carry on.)"]
     }
 
@@ -169,13 +170,11 @@ final class Brain {
         // A task stopped midway leaves tool calls unanswered. Close them before adding the new instruction.
         var content: [[String: Any]] = []
         if let last = messages.last, last["role"] as? String == "assistant", let blocks = last["content"] as? [[String: Any]] {
-            // A web search that never got its result can't be continued, so start over.
-            if Self.unfinishedSearch(blocks) { messages = [] }
-            else { for b in blocks where b["type"] as? String == "tool_use" {
+            for b in blocks where b["type"] as? String == "tool_use" {
                 content.append(["type": "tool_result", "tool_use_id": b["id"]!, "content": "Stopped by the user.", "is_error": true])
-            } }
+            }
         }
-        let mark = messages.count
+        let mark = messages.count; var added: [String] = [], lostAt = -9
         // Told once per conversation, and again only when it changes
         let facts = Memory.facts.map { "- " + $0 }.joined(separator: "\n")
         var extra = messages.isEmpty ? earlier : aside.isEmpty ? "" : "\n\n[Since your last message they also said, and it was handled right away: \(aside.joined(separator: "; "))]"
@@ -215,6 +214,14 @@ final class Brain {
                 steps += 1; thinking += Date().timeIntervalSince(sentAt); ahead += turn.began.map { Date().timeIntervalSince($0) } ?? 0
             } catch {
                 turn.state = .broken; turn.add.finish(); _ = try? await worker.value
+                if let e = error as? Lost {
+                    guard step - lostAt > 3 else { messages = []; throw Failure("Claude error 400: \(e.why.prefix(140))") }
+                    lostAt = step; Log.action("started the conversation over: \(e.why.prefix(160))")
+                    let steps = did.map(Self.step).joined(separator: "; "), notes = Notes.told(text, fresh: true)
+                    let all = ["\(([text] + added).joined(separator: "\n"))\n\n[\(context)]", earlier, facts.isEmpty ? "" : "[What the user asked you to remember:\n\(facts)]", notes, steps.isEmpty ? "" : "[You are in the middle of this. Already done, so don't do it again: \(steps). Look at where things are now, then go on.]"]
+                    messages = [["role": "user", "content": sees + all.map { $0.trimmingCharacters(in: .newlines) }.filter { !$0.isEmpty }.map { ["type": "text", "text": $0] }]]
+                    continue
+                }
                 if let l = turn.started.last, case let b = turn.reply.upTo(l), !b.isEmpty { messages.append(["role": "assistant", "content": b]) }      // the next request closes these
                 else if !acted && !(error is CancellationError), mark < messages.count { messages.removeSubrange(mark...) }
                 throw error
@@ -237,7 +244,7 @@ final class Brain {
                 if !calls.isEmpty { messages = []; throw Failure("That got cut off. Try again.") }
                 // Still talking? Then this isn't over yet
                 try await heardOut()
-                if let m = joined() { messages.append(["role": "user", "content": [m]]); continue }
+                if let m = joined(&added) { messages.append(["role": "user", "content": [m]]); continue }
                 closing = true; return Self.answer(blocks)
             }
             _ = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
@@ -261,7 +268,7 @@ final class Brain {
             }
             if short { results.append(["type": "text", "text": turn.cut ? "[You were stopped here, because something came up that you hadn't seen yet. The steps above are done. Look at it, then go on with what makes sense now.]" : "[Your answer broke off after the steps above. They are done, so don't repeat them. Go on from there.]"]) }
             try Task.checkCancellation()
-            let extra = joined(); if let extra { results.append(extra) }
+            let extra = joined(&added); if let extra { results.append(extra) }
             messages.append(["role": "user", "content": results])
             pictures += results.filter { ($0["content"] as? [[String: Any]])?.contains { $0["type"] as? String == "image" } ?? false }.count
             if turn.ended, extra == nil { closing = true; return nil }
@@ -335,9 +342,20 @@ final class Brain {
         let t = out as? String ?? (out as? [[String: Any]])?.first?["text"] as? String ?? ""
         return t.hasPrefix("Not done") || t.hasPrefix("Not sent") || t.hasPrefix("The user cancelled")
     }
-    static func unfinishedSearch(_ blocks: [[String: Any]]) -> Bool {
-        let done = Set(blocks.compactMap { $0["tool_use_id"] as? String })
-        return blocks.contains { $0["type"] as? String == "server_tool_use" && !done.contains($0["id"] as? String ?? "") }
+    /// A web search that Claude starts next to its own steps only runs once their results come back, and nothing else with them. When the user said more
+    /// meanwhile, or a step was cut short, it can't run anymore. Then it is left out, and Claude searches again if that is still of use.
+    static func mended(_ all: [[String: Any]]) -> [[String: Any]] {
+        func blocks(_ m: [String: Any]) -> [[String: Any]] { m["content"] as? [[String: Any]] ?? [] }
+        func type(_ b: [String: Any]) -> String { b["type"] as? String ?? "" }
+        let found = Set(all.flatMap(blocks).compactMap { $0["tool_use_id"] as? String })
+        func open(_ b: [String: Any]) -> Bool { type(b) == "server_tool_use" && !found.contains(b["id"] as? String ?? "") }
+        return all.enumerated().map { i, m in
+            let b = blocks(m); guard m["role"] as? String == "assistant", b.contains(where: open) else { return m }
+            if i == all.count - 1 || i == all.count - 2 && b.contains(where: { type($0) == "tool_use" }) && blocks(all[i + 1]).allSatisfy({ type($0) == "tool_result" }) { return m }
+            var m = m, left = b.filter { !open($0) }
+            if !left.contains(where: { ["text", "tool_use"].contains(type($0)) }) { left.append(["type": "text", "text": "Let me look that up."]) }
+            m["content"] = left; return m
+        }
     }
 
     /// The words after the last search, with the sites they came from. Nil when there is nothing to say.
@@ -354,7 +372,8 @@ final class Brain {
     }
 
     private func call() async throws -> [String: Any] {
-        try await post([
+        messages = Self.mended(messages)
+        return try await post([
             "model": now, "max_tokens": 8000, "output_config": ["effort": Self.effort(now)],
             "system": [["type": "text", "text": Self.system, "cache_control": ["type": "ephemeral"]]],
             "cache_control": ["type": "ephemeral"], "tools": tools, "messages": messages], live: true)
@@ -459,6 +478,7 @@ final class Brain {
                         Log.action("older thinking left out"); loose = true; loosen()
                         r.httpBody = try JSONSerialization.data(withJSONObject: body); continue
                     }
+                    if live, code == 400, m.hasPrefix("messages.") { throw Lost(why: m) }
                     if live { messages = [] }
                     throw Failure(m.contains("credit balance") ? "Your Claude account is out of credits." : "Claude error \(code): \(m.prefix(140))")
                 }

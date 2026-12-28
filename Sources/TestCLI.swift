@@ -46,7 +46,17 @@ import AppKit
         f("how much battery do I have", "mac_info battery"); f("what time is it", "mac_info time"); f("what day is it", "mac_info date"); f("who won the game last night", "claude"); f("i live in atlanta georgia", "my_city atlanta georgia"); f("what's the weather in my area", "weather now")
         live("what's the weather and open youtube", 2, "")
         ok(Brain.answer([["type": "text", "text": "Let me look."], ["type": "server_tool_use", "id": "a"], ["type": "web_search_tool_result", "tool_use_id": "a"], ["type": "text", "text": "They won "], ["type": "text", "text": "24 to 10.", "citations": [["url": "https://www.espn.com/x"]]]]) == "They won 24 to 10.\nFrom espn.com.", "search answer")
-        ok(Brain.answer([["type": "text", "text": "Ok."]]) == nil && Brain.answer([["type": "text", "text": "Okay so it's Friday."]]) != nil && Brain.unfinishedSearch([["type": "server_tool_use", "id": "a"]]), "answer text")
+        ok(Brain.answer([["type": "text", "text": "Ok."]]) == nil && Brain.answer([["type": "text", "text": "Okay so it's Friday."]]) != nil, "answer text")
+        do {    // a web search that was started next to a step
+            typealias M = [[String: Any]]
+            func talk(_ a: M, _ u: M, _ more: M = []) -> M { [["role": "user", "content": [["type": "text", "text": "hi"]]], ["role": "assistant", "content": a], ["role": "user", "content": u]] + more }
+            func has(_ m: M) -> [String] { (Brain.mended(m)[1]["content"] as! M).map { $0["type"] as! String } }
+            let search: [String: Any] = ["type": "server_tool_use", "id": "s"], step: [String: Any] = ["type": "tool_use", "id": "t"], told: [String: Any] = ["type": "tool_result", "tool_use_id": "t"], words: [String: Any] = ["type": "text", "text": "and Friday"]
+            ok(has(talk([search, step], [told])) == ["server_tool_use", "tool_use"], "it still runs when only the results go back")
+            ok(has(talk([search, step], [told, words])) == ["tool_use"], "left out when they said more")
+            ok(has(talk([["type": "thinking"], search], [words])) == ["thinking", "text"], "never an empty answer")
+            ok(has(talk([search, step], [told], [["role": "assistant", "content": [["type": "web_search_tool_result", "tool_use_id": "s"], words]], ["role": "user", "content": [words]]])) == ["server_tool_use", "tool_use"], "kept once it was found")
+        }
         f("turn off the music", "site pause media"); ok(Live.offs.contains("turn off") && !Live.goodbyes.contains("turn off") && !Live.offs.contains("turn off the music"), "turn off phrases")
         ok(Brain.picked("claude-opus-5-5/fast") == Brain.faster && Brain.picked("claude-opus-5-6") == Brain.smarter && Brain.picked(nil) == Brain.faster && Brain.models.allSatisfy { Brain.picked($0.1) == $0.1 && $0.1.hasPrefix("claude-sonnet") }, "both choices are Sonnet, and nobody's choice is lost")
         ok(abs(Spend.cost(Brain.faster, ["output_tokens": 1000, "cache_creation_input_tokens": 10000, "cache_read_input_tokens": 100000]) - 0.045) < 1e-9, "cost of Faster")

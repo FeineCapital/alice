@@ -771,6 +771,8 @@ final class Controller: NSObject, NSApplicationDelegate {
     /// Saves a report for every failure and offers a fix when code could be the cause.
     func caught(_ problem: String, _ sentence: String) -> String {
         Bugs.save(problem, sentence: sentence)
+        // The report has what Claude said. Nobody else needs to read that
+        let problem = problem.hasPrefix("Claude error") ? "That didn't go through. Say it again?" : problem
         return Bugs.isSetup(problem) || !Fixer.canFix ? problem : problem + " Say \u{201C}fix it\u{201D}."
     }
     var sentence: String { current?.text ?? "" }

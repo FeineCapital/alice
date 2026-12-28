@@ -59,10 +59,10 @@ class H(http.server.BaseHTTPRequestHandler):
         for i, b in enumerate(j["content"]):
             if i and j.get("gap"): time.sleep(j["gap"])
             t = b["type"]; k = {"text": "text", "thinking": "thinking"}.get(t)
-            ev({"type": "content_block_start", "index": i, "content_block": {**b, **({k: ""} if k else {"input": {}}), **({"signature": ""} if t == "thinking" else {})}})
+            ev({"type": "content_block_start", "index": i, "content_block": {**b, **({k: ""} if k else {} if t.endswith("_result") else {"input": {}}), **({"signature": ""} if t == "thinking" else {})}})
             for n in range(0, len(b[k]) if k else 0, 6): ev({"type": "content_block_delta", "index": i, "delta": {"type": k + "_delta", k: b[k][n:n + 6]}}); time.sleep(0.03)
             if t == "thinking": ev({"type": "content_block_delta", "index": i, "delta": {"type": "signature_delta", "signature": b["signature"]}})
-            if t == "tool_use":
+            if t in ("tool_use", "server_tool_use"):
                 for n in range(0, len(json.dumps(b["input"])), 9): ev({"type": "content_block_delta", "index": i, "delta": {"type": "input_json_delta", "partial_json": json.dumps(b["input"])[n:n + 9]}})
             if j.get("cut") == i + 0.5: s.wfile.flush(); s.close_connection = True; s.connection.close(); return      # in the middle of a step
             ev({"type": "content_block_stop", "index": i})
@@ -113,6 +113,16 @@ b.addEventListener('input',()=>log(v()));b.addEventListener('keydown',e=>{if(e.k
                 if c["type"] == "thinking" and c["signature"].startswith("sig") and c["signature"] != sign(r, i):
                     print("BAD THINKING", i, "of", len(m), flush=True)
                     return s.out(400, "application/json", json.dumps({"error": {"message": "messages.%d.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation." % i}}).encode())
+        # a web search that was started next to other steps runs once their results come back, and only when nothing else comes with them
+        found = {c.get("tool_use_id") for a in m for c in a["content"] if isinstance(a["content"], list) and c["type"] == "web_search_tool_result"}; s.waiting = []
+        for i, a in enumerate(m):
+            for c in a["content"] if isinstance(a["content"], list) else []:
+                if c["type"] != "server_tool_use" or c["id"] in found: continue
+                if i == len(m) - 1 or i == len(m) - 2 and any(x["type"] == "tool_use" for x in a["content"]) and not any(x["type"] != "tool_result" for x in m[i + 1]["content"]): s.waiting.append(c["id"]); continue
+                print("BAD SEARCH", i, "of", len(m), flush=True)
+                return s.out(400, "application/json", json.dumps({"error": {"message": "messages.%d: `web_search` tool use with id `%s` was found without a corresponding `web_search_tool_result` block" % (i, c["id"])}}).encode())
+        if CHAOS and len(m) > 2 and random.random() < 0.06:      # anything else it might not like about a conversation
+            print("ODD", flush=True); return s.out(400, "application/json", b'{"error":{"message":"messages.1: something it can not read"}}')
         s.sig = sign(r, len(m))
         last = m[-1]["content"]; told = [c for c in last if c["type"] == "tool_result"]
         if told: print("  NOTE", *[c["text"] for c in last if c["type"] == "text"], flush=True) if len(told) < len(last) else None; last = told      # words after the results are for Claude, not a new request
@@ -179,6 +189,9 @@ b.addEventListener('input',()=>log(v()));b.addEventListener('keydown',e=>{if(e.k
             j = tool(q[n][0], q[n][1], "n%d" % (n + 1)) if n < len(q) else say("ok")
         elif txt and "drop once" in txt:
             H.drops = getattr(H, "drops", 0) + 1; j = say("This one made it through."); j["drop"] = H.drops == 1
+        if CHAOS and any(c["type"] == "tool_use" for c in j["content"]) and random.random() < 0.5:
+            k = random.choice([1, len(j["content"])]); j = {**j, "content": j["content"][:k] + [{"type": "server_tool_use", "id": "srv%d" % random.randrange(10 ** 9), "name": "web_search", "input": {"query": "dinner"}}] + j["content"][k:]}
+        if s.waiting: j = {**j, "content": [{"type": "web_search_tool_result", "tool_use_id": w, "content": []} for w in s.waiting] + j["content"]}; print("SEARCHED", len(s.waiting), flush=True)
         if r.get("stream"): return s.live(j)
         s.out(200, "application/json", json.dumps(j).encode())
 http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
