@@ -392,20 +392,25 @@ if (!window.__alice) window.__alice = (() => {
     if (!parts.length && lost.length) parts.push('Gone from the page: ' + lost.slice(0, 4).join(' \u00b7 ').slice(0, 200));
     return { same: !parts.length, text: parts.join('\n') };
   };
+  // Buttons that lead on to something else, which can take a while to come
+  const ONWARD = /\b(next|continue|proceed|check ?out|submit|sign in|log ?in|search|find|deliver|start|go)\b/i;
   /** After a step. `stop`: something came up that she hasn't seen, so whatever she planned next has to wait until she has looked. */
   const outcome = async (types, patient) => {
     const w = was; if (!w) return {};
-    await settle(patient ? 1400 : types ? 130 : 330, patient ? 2000 : 1000);
+    if (!patient || !w.on) await settle(patient ? 1400 : types ? 130 : 330, patient ? 2000 : 1000);
     const now = () => { const l = scan(), fresh = [...l.told].filter(e => !w.had.has(e) && nums.get(e) > w.top && !w.names.has(named(e))); return { l, fresh, opts: fresh.filter(e => e.matches(OPT) || e.closest(IN)) }; };
     let n = now();
     // Suggestions come from far away, and what was typed is only half of it without them
     if (types && w.suggests) for (let i = 0; i < 12 && !n.opts.length && n.fresh.length < 2; i++) { await sleep(90); n = now(); }
-    const moved = location.origin + location.pathname !== w.at;
+    const elsewhere = () => location.origin + location.pathname !== w.at, popped = () => J.pops().some(p => !w.pops.has(p));
+    // It goes on as soon as there is something new to work with, however little changed until then
+    if (patient && w.on) { for (const t0 = performance.now(); performance.now() - t0 < 4000 && (leaving || !n.fresh.length && !elsewhere() && !popped());) { await sleep(90); n = now(); } await settle(0, 1200); n = now(); }
+    const moved = elsewhere();
     if (moved) { await arrive(); n = now(); }
     if (document.hidden && !w.hidden) return { moved: true };
     const h = J.human(); if (h) return { human: h };
-    const d = differ(n.l), up = J.pops().some(p => !w.pops.has(p)); latest = n.l;
-    return { news: d.text, same: !!d.same, stop: moved || d.all || up || n.opts.length > 0 || n.fresh.length > 2, top: base + refs.length };
+    const d = differ(n.l), up = popped(); latest = n.l;
+    return { news: d.text, same: !!d.same, wait: !patient && !!w.on && !n.fresh.length && !moved && !up, stop: moved || d.all || up || n.opts.length > 0 || n.fresh.length > 2, top: base + refs.length };
   };
   /** Nothing had changed yet. Some things take a moment. */
   J.later = () => outcome(false, true);
@@ -425,7 +430,8 @@ if (!window.__alice) window.__alice = (() => {
       if (!el.matches('a,button,input,select,textarea,summary,label')) { const l = [...el.querySelectorAll('a[href]')].filter(visible); if (l.length === 1 && !el.querySelector('button,input,select')) el = l[0]; }
       if (J.risk(el)) { const g = J.gate(el, '', then, a.approved); if (g) return g; }
       const link = el.closest('a[target]'); if (link) link.target = '_self';      // one tab
-      await aim(el); start(el); J.fire(el);
+      const on = !/\b(add|save|like|follow)\b/i.test(label(el)) && (J.risk(el) || ONWARD.test(label(el)));
+      await aim(el); start(el); was.on = on; J.fire(el);
     } else if (a.action === 'type') {
       if (!editable(el)) throw Error('That is not a text field.');
       await aim(el); start(el);

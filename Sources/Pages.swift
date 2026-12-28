@@ -261,7 +261,13 @@ final class Pages {
             }
             a["name"] = nil
             surprise = false; a["seen"] = told; told = false
-            var r = dict(try await page(t!, "act", [a.filter { $0.key != "tab" }])); counted(r)
+            var r: [String: Any]
+            do { r = dict(try await page(t!, "act", [a.filter { $0.key != "tab" }])) } catch let e as Failure where e.msg.contains("isn't on this page anymore") {
+                // The page built that part anew, so she gets its new numbers right away instead of having to ask for them
+                let v = try await view(t!, false); if v["human"] != nil { return v }
+                surprise = true; return ["text": "Not done: that control isn't there anymore. The page now:\n" + (v["text"] as? String ?? "")]
+            }
+            counted(r)
             // Approval stays tied to this tab
             if var c = r["confirm"] as? [String: Any], var then = c["then"] as? [String: Any], var args = then["args"] as? [String: Any] { args["tab"] = t!.id; then["args"] = args; c["then"] = then; r["confirm"] = c }
             if r["human"] != nil { r["tab"] = t!.id; return r }
@@ -278,8 +284,8 @@ final class Pages {
             if r["gone"] != nil || r["moved"] != nil { surprise = true; return try await whole("It led to another page:") }
             if r["stop"] as? Bool != true {
                 guard await next?() ?? .look == .look else { return ["text": "Done."] }
-                // Nothing to be seen yet. Some things take a moment
-                if r["same"] as? Bool == true {
+                // Nothing to work with yet. Some things take a moment
+                if r["same"] as? Bool == true || r["wait"] as? Bool == true {
                     r = dict(try await page(t!, "later")); counted(r)
                     if r["human"] != nil { r["tab"] = t!.id; return r }
                     if r["gone"] != nil || r["moved"] != nil { surprise = true; return try await whole("It led to another page:") }

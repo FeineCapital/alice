@@ -114,7 +114,7 @@ final class Pill: NSObject, NSTextFieldDelegate {
         guard on != ears else { return }
         ears = on; update(now: on, calm: 0.3)
     }
-    /// What she does while nothing happens on the Mac: Thinking, Replying. Nil is Listening again. It stays long enough to be read, but never keeps up an answer.
+    /// The word of the job she is on. Nil is Listening again. It stays long enough to be read, but never keeps up an answer.
     private var mood: String?
     func feel(_ s: String?, now: Bool = false) {
         guard s != mood else { return }

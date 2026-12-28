@@ -107,27 +107,26 @@ final class Controller: NSObject, NSApplicationDelegate {
     /// Set in the moment before something that can't be taken back. A plain "no" is enough then.
     private var warning = false
     /// What is happening goes in the pill, and nothing hangs under it.
-    func doing(_ word: String?) { bubble.hide(); if let word { put(word, .end) } }
+    func doing(_ word: String?) { bubble.hide(); if let word { put(word) } }
 
-    /// The word for this job, once she does something on the Mac. Nil while she only listens, looks things up or answers: then the pill stays on Listening.
-    private var act: (word: String, from: From)?
-    private enum From { case job, step, end }
+    /// The word that shows, once she does something on the Mac.
+    private var act: String?
     /// She did something on the Mac in this job.
     private var worked = false
     /// And it was more than opening something.
     private var did = false
-    private func put(_ w: String, _ f: From) { worked = true; act = (w, f); pill.next(w); pill.show(.working) }
-    /// One word for a whole job, not one for each step.
-    func acting(_ tool: String, _ a: [String: Any]) {
-        guard Status.acts(tool, a) else { let w = Status.word(tool, a); looking = w == Status.plain ? nil : (w, Date()); return }
-        dash.leave(); looking = nil; let step = Status.word(tool, a), own = current.flatMap { $0.fast == nil ? Status.guess($0.text) : nil }.flatMap { Status.vague.contains($0) ? nil : $0 }
-        switch act?.from {
-        case nil: put(own ?? step, own == nil ? .step : .job); watch()
-        case .job, .end: break
-        case .step: if step != act?.word { act = (Status.plain, .job); pill.now(Status.plain) }
-        }
+    private func put(_ w: String) { worked = true; act = w; pill.next(w); pill.show(.working) }
+    /// One word for a whole job of Claude's, from what they asked. A question that turns out to need some doing becomes Working.
+    private var word: String {
+        guard let c = current, c.fast == nil else { return Status.plain }
+        let w = Status.job(c.text); return worked && w == Status.thinking ? Status.plain : w
     }
-    /// The word while she only listens, thinks or answers. Quick answers never get to Thinking, and nothing ever waits for a word.
+    func acting(_ tool: String, _ a: [String: Any]) {
+        guard Status.acts(tool, a) else { return }
+        dash.leave(); worked = true; let first = act == nil
+        if current?.fast == nil { if act != word { put(word) } } else if first { put(Status.word(tool, a)) }
+        if first { watch() }
+    }
     /// The page in front, looked up as soon as they start to talk.
     private var place: (title: String, at: String, host: String, others: [String])?, placed = Date.distantPast, asks: [Bool] = []
     private func lookAround() async {
@@ -151,20 +150,18 @@ final class Controller: NSObject, NSApplicationDelegate {
         ahead = nil; await lookAround()
         return await tools.scene(web: place != nil, settle: Date().timeIntervalSince(tools.opened) < 4)
     }
-    private var looking: (word: String, at: Date)?, answeredAt = Date.distantPast, question: String?
+    private var answeredAt = Date.distantPast, question: String?
+    /// Listening while they talk, then the word of the job until it is over.
     private func feel() {
         let now = Date(), quiet = now.timeIntervalSince(spokeAt), talking = session && (speaking && quiet < 4 || task != nil && current?.fast == nil && quiet < 1.8)
         pill.hears(talking)
         var w: String?
-        if talking || act != nil || reply != nil || state == .typing || state == .waiting { w = nil }
-        else if bubble.writing { w = "Replying" }
+        if talking || reply != nil || state == .typing || state == .waiting { w = nil }
         else if task != nil, let c = current, c.fast == nil, typist == nil {
-            let since = now.timeIntervalSince(max(spokeAt, c.at)), question = Reply.asks(c.text) || c.text.split(separator: " ").count > 14
-            if let l = looking { if now.timeIntervalSince(l.at) > 0.6 { w = l.word } else { return } }
-            else if since > (question ? 1 : 1.6) { w = "Thinking" }
+            w = act ?? word
+            // A quick answer never gets to Thinking, and once the answer is there she isn't thinking anymore
+            if w == Status.thinking, bubble.writing || now.timeIntervalSince(max(spokeAt, c.at)) <= (Reply.asks(c.text) || c.text.split(separator: " ").count > 14 ? 1 : 1.6) { w = nil }
         }
-        // The step is over and she is working out the next one, so its word would be wrong by now
-        if w == nil, !talking, act != nil, reply == nil, state == .working, tools.running == 0, task != nil, current?.fast == nil, typist == nil, now.timeIntervalSince(max(tools.acted, spokeAt)) > 1.1 { w = "Thinking" }
         pill.feel(w, now: talking)
     }
     func headsUp(_ secs: Double) async throws {
@@ -244,8 +241,8 @@ final class Controller: NSObject, NSApplicationDelegate {
         pill.onSubmit = { [weak self] in self?.heard($0) }
         pill.onClick = { [weak self] in self?.dash.show() }
         // An answer shows while it is being written. Once she does something, the pill says it all, so her words wait until it is clear that they are more than "done".
-        brain.onWords = { [weak self] t in guard let s = self, s.task != nil, s.reply == nil, !s.worked, !s.stillTalking, !(s.speaking && Date().timeIntervalSince(s.spokeAt) < 3) else { return }; s.looking = nil; s.bubble.type(t) }
-        brain.onStep = { [weak self] n in guard let s = self, s.reply == nil else { return }; if n == "web_search" { s.looking = ("Searching", Date()) }; s.bubble.settle() }
+        brain.onWords = { [weak self] t in guard let s = self, s.task != nil, s.reply == nil, !s.worked, !s.stillTalking, !(s.speaking && Date().timeIntervalSince(s.spokeAt) < 3) else { return }; s.bubble.type(t) }
+        brain.onStep = { [weak self] _ in guard let s = self, s.reply == nil else { return }; s.bubble.settle() }
         bubble.onWrite = { [weak self] in self?.feel() }
         Notes.onChange = { [weak self] in self?.memory.reload() }
         pill.onEsc = { [weak self] in self?.esc() }
@@ -634,7 +631,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         paused = false
         bubble.hide()
         jobs.append(job)
-        if task == nil { act = nil; if !session { pill.next(job.fast == nil ? "Thinking" : Status.plain) }; launch(after: old) }
+        if task == nil { act = nil; if !session { pill.next(job.fast == nil ? Status.job(job.text) : Status.plain) }; launch(after: old) }
         watch()
         if state != .typing || !session { go(.working, quiet: ["volume", "timer"].contains(job.fast?.tool ?? "")) }
     }
@@ -647,8 +644,8 @@ final class Controller: NSObject, NSApplicationDelegate {
             defer { watcher.cancel() }
             while !Task.isCancelled, !jobs.isEmpty {
                 let j = jobs.removeFirst()
-                current = j; pieces = [(j.id, j.text)]; asked = j.fast != nil; act = nil; looking = nil; worked = false; did = false
-                let problem = await perform(j); looking = nil
+                current = j; pieces = [(j.id, j.text)]; asked = j.fast != nil; act = nil; worked = false; did = false
+                let problem = await perform(j)
                 if Task.isCancelled { return }
                 if let problem { bubble.fail(problem) } else { bubble.settle() }
                 act = nil; if !jobs.isEmpty, state == .working { go(.working) }
@@ -710,7 +707,9 @@ final class Controller: NSObject, NSApplicationDelegate {
             var sees: [[String: Any]] = []
             if j.fast == nil, Eyes.wanted(j.text) != nil {
                 guard AX.canSee else { Log.action("can't see: screen recording is off"); AX.askToSee(); return Eyes.off }
-                sees = try await tools.glance(for: j.text) ?? []
+                // Their screen comes with what the page in front says and the numbers of its controls, so she can start on it right away
+                if Eyes.wanted(j.text) == .screen { let s = await sceneNow(); if s.web, s.text != nil, s.picture != nil { Log.action("look at screen"); sees = tools.shown(s) } }
+                if sees.isEmpty { sees = try await tools.glance(for: j.text) ?? [] }
             }
             // What she had just asked, unless something from a page or a message could be in it
             let answers = Date().timeIntervalSince(answeredAt) < 180 && !tools.outsideLately ? question : nil
@@ -918,7 +917,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         #endif
         let d = decide(await wait(), ok)
         guard task != nil, state == .waiting else { return d }
-        if case .approved = d { put(Status.pressing(ok) ?? Status.plain, .end); go(.working) }
+        if case .approved = d { put(Status.pressing(ok) ?? word); go(.working) }
         else { act = nil; DispatchQueue.main.async { if self.state == .waiting, self.reply == nil, self.task != nil { self.go(.working) } } }     // "Cancelled" goes first
         return d
     }

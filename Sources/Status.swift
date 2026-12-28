@@ -1,8 +1,8 @@
 import AppKit
 
-/// The word in the pill: what Alice is doing right now.
+/// The word in the pill. One for each job, however many steps it takes: a word that jumps with every step looks like something is stuck.
 enum Status {
-    static let plain = "Working"
+    static let plain = "Working", thinking = "Thinking"
 
     /// Something happens on the Mac. Looking things up, reading and answering don't count, so the pill stays as it is.
     static func acts(_ tool: String, _ a: [String: Any]) -> Bool {
@@ -15,36 +15,24 @@ enum Status {
         default: return false
         }
     }
-    /// Words that say little about a job.
-    static let vague: Set<String> = [plain, "Checking", "Looking", "Searching", "Reading"]
-
-    /// From the step she is taking.
+    /// For what she does by herself in one step, without Claude: Opening, Playing.
     static func word(_ tool: String, _ a: [String: Any]) -> String {
         let act = (a["action"] as? String ?? "").lowercased(), target = (a["target"] as? String ?? "").lowercased()
         switch tool {
-        case "screenshot" where a["wait"] is NSNumber: return "Waiting"
-        case "look_at_user", "screenshot", "zoom": return "Looking"
-        case "page_read": return (a["wait_for"] as? String ?? "").isEmpty ? "Reading" : "Waiting"
-        case "app_read": return "Reading"
         case "page_act", "app_act":
             return ["click": "Clicking", "type": "Typing", "key": "Typing", "scroll": "Scrolling", "select": "Choosing", "drag": "Dragging"][act] ?? plain
-        case "click_at": return (a["how"] as? String)?.lowercased() == "scroll" ? "Scrolling" : "Clicking"
-        case "drag": return "Dragging"
         case "mac": return Quick.word(a)
         case "press": return "Clicking"
         case "dictate": return "Writing"
-        case "draw": return "Drawing"
         case "open_app", "memory": return "Opening"
         case "quit_app": return "Closing"
         case "volume": return "Adjusting"
         case "timer": return ["cancel": "Stopping the timer", "stop": "Stopping the timer", "left": "Checking"][act] ?? "Setting a timer"
         case "note": return "Taking a note"
         case "weather", "mac_info": return "Checking"
-        case "web_search": return "Searching"
         case "remember": return "Remembering"
         case "forget": return "Forgetting"
         case "my_city": return "Saving"
-        case "ask_user": return "Asking"
         case "messages": return ["read": "Reading", "open": "Opening", "send": "Writing"][act] ?? plain
         case "chrome":
             if act == "open" || act.isEmpty { return target.range(of: "[?&](q|query|search_query|k|_nkw|text)=|/search|/results|/maps", options: .regularExpression) != nil ? "Searching" : "Opening" }
@@ -58,41 +46,25 @@ enum Status {
         }
     }
 
-    /// From what the user asked, before the first step. Works for things nobody planned for: the verb itself becomes the word.
-    static func guess(_ said: String) -> String {
-        if Eyes.wanted(said) != nil { return "Looking" }
-        var s = said.lowercased().replacingOccurrences(of: "\u{2019}", with: "'").trimmingCharacters(in: CharacterSet(charactersIn: " .,!?"))
-        let lead = "^(?:(?:hey|alice|ok|okay|so|now|and|also|then|please|just|actually|quickly|go ahead and|go and|go|can you|could you|would you|will you|i want you to|i need you to|i'd like you to|i want to|i need to|help me(?: to)?|try to|try and|let's|you should|you can|for me)(?: *,? +))+"
-        let whole = s; s = s.replacingOccurrences(of: lead, with: "", options: .regularExpression)
-        func has(_ p: String) -> Bool { s.range(of: "^(?:\(p))\\b", options: .regularExpression) != nil }
-        for (p, w) in [("look (?:up|for)|search|google|find|hunt", "Searching"), ("look|see|watch|show me what", "Looking"), ("play|put on|listen", "Playing"), ("open|pull up|bring up|launch|head|hop|to|on|onto|into|take me|show", "Opening"),
-                       ("tell|text|message|email|dm|say|write|draft|reply|respond|answer|type|post|tweet", "Writing"), ("read|summari[sz]e me", "Reading"), ("check|is|are|was|were|does|do|did|what|what's|who|who's|when|when's|where|where's|which|why|how|how's|will|has|have|am", "Checking"),
-                       ("add .* to (?:my |the )?(?:cart|bag|basket)|shop|buy|order|purchase", "Shopping"), ("turn (?:it |the \\w+ )?(?:up|down)|set the volume", "Adjusting"), ("make sure", "Checking"), ("remind", "Setting a reminder"), ("delete", "Deleting"), ("get rid|remove|clear", "Removing"), ("fill", "Filling it in"), ("sign up|sign me up", "Signing up"), ("figure|work out|calculate|add up", "Working it out")] where has(p) {
-            // "go to" left only "to", which means opening. A bare "on" or "to" anywhere else means nothing.
-            if ["to", "on", "onto", "into"].contains(s.components(separatedBy: " ")[0]), whole.range(of: "\\bgo (?:to|on|onto|into)\\b", options: .regularExpression) == nil { return plain }
-            // "Go to YouTube and search lofi" is about the search
-            if w == "Opening", let r = s.range(of: " and (?:then )?", options: .regularExpression) { let next = guess(String(s[r.upperBound...])); if next != plain { return next } }
-            return w
+    /// For a job Claude does, from what they asked: Reading or Looking when that is all it is, Thinking for a question or a chat, and Working for everything else.
+    @MainActor static func job(_ said: String) -> String {
+        let all = said.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        let lead = "^(?:(?:hey|alice|ok|okay|alright|all right|yeah|well|um|uh|like|basically|i guess|i said|i meant|i mean|so|now|and|also|then|please|just|actually|quickly|go ahead and|go and|go|can you|could you|would you|will you|i want you to|i need you to|i'd like you to|i want to|i need to|help me(?: to)?|try to|try and|let's|you should|you can|for me)(?: *,? +))+"
+        var read = false, look = false
+        for p in all.replacingOccurrences(of: "[,.;!?]+ |,? \\b(?:and|then)\\b ", with: "\n", options: .regularExpression).components(separatedBy: "\n") {
+            let s = p.trimmingCharacters(in: CharacterSet(charactersIn: " .,!?")).replacingOccurrences(of: lead, with: "", options: .regularExpression)
+            func has(_ p: String) -> Bool { s.range(of: p, options: .regularExpression) != nil }
+            if Eyes.wanted(p) != nil { look = true }
+            else if has("^(?:read|summari[sz]e|skim|go over)\\b|\\bwhat (?:does|do|did) .*\\bsays?\\b|^what(?:'s| is) (?:on|in) (?:this|the|my) (?:page|article|email|message|post|site|website)\\b") { read = true }
+            else if has("^(?:tell me|let me know|explain|find out|what|who|when|where|which|why|how|is|are|was|were|does|do (?:i|you|we|they)|did|am i|have (?:i|you)|you)\\b") { continue }
+            else if Brain.isTask(s) { return plain }
         }
-        return gerund(s.components(separatedBy: CharacterSet.letters.inverted)[0]) ?? plain
+        return read ? "Reading" : look ? "Looking" : thinking
     }
 
-    /// compare becomes Comparing. Nil when the result isn't a word.
-    /// What pressing a button does: "Send" is Sending, "Delete service" is Deleting.
-    static func pressing(_ button: String) -> String? { Safety.act(button).lowercased().components(separatedBy: CharacterSet.letters.inverted).compactMap { gerund($0) }.first }
-    static func gerund(_ v: String) -> String? {
-        let skip: Set<String> = ["be", "get", "want", "need", "let", "can", "could", "should", "would", "i", "it", "that", "this", "the", "my", "a", "no", "yes", "not", "do", "use", "have", "keep", "give", "start", "stop", "wait", "like", "love", "hate", "know", "think", "one", "two", "all", "any", "some", "more", "thing", "long", "even", "good", "evening", "morning", "sorry", "thanks"]
-        guard (3...12).contains(v.count), !skip.contains(v), !v.hasSuffix("ing"), v.allSatisfy(\.isLetter) else { return nil }
-        let vowels = Set("aeiou"), c = Array(v), n = c.count
-        var w = v
-        if v.hasSuffix("ie") { w = v.dropLast(2) + "y" }
-        else if v.hasSuffix("e"), !["ee", "oe", "ye"].contains(String(v.suffix(2))) { w = String(v.dropLast()) }
-        else if !vowels.contains(c[n - 1]), !"wxyh".contains(c[n - 1]), vowels.contains(c[n - 2]), n == 2 || !vowels.contains(c[n - 3]) {
-            // run, running. Longer verbs only when the end is stressed.
-            if c.filter(vowels.contains).count == 1 || ["submit", "commit", "permit", "admit", "forget", "begin", "control", "refer", "transfer", "prefer", "unzip", "unpin", "reset", "input"].contains(v) { w = v + String(c[n - 1]) }
-        }
-        let g = w + "ing"
-        guard NSSpellChecker.shared.checkSpelling(of: g, startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound else { return nil }
-        return g.prefix(1).uppercased() + g.dropFirst()
+    /// What can't be taken back is said by name: "Send" is Sending, "Delete service" is Deleting. Nil for any other button.
+    static func pressing(_ button: String) -> String? {
+        let b = Safety.act(button).lowercased(); guard !b.hasPrefix("add") else { return nil }
+        return b.components(separatedBy: CharacterSet.letters.inverted).compactMap { ["send": "Sending", "post": "Posting", "publish": "Publishing", "reply": "Replying", "delete": "Deleting", "remove": "Removing", "pay": "Paying", "buy": "Buying", "order": "Ordering", "book": "Booking", "install": "Installing"][$0] }.first
     }
 }
