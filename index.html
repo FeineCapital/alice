@@ -546,19 +546,19 @@ const answer=t=>{$('ans').textContent=t;on('on-ans');put('Listening')};
 const reply='Friday at noon works for me. See you then!',text='I just landed, I’ll be there by six';
 const scenes=[
  {tell:'Gmail is open. Someone says “Tell Sam Friday at noon works, and put it on my calendar”. Alice opens the email, writes the answer and sends it. Then she opens Google Calendar and adds lunch with Sam on Friday at noon.',go(){show('gm');
-  say('Tell Sam Friday at noon works, and put it on my calendar');wait(260,()=>put('Reading'));click('sam',()=>on('mailed','read1'),{after:30,x:.34});click('reply',()=>{on('wrote');put('Writing')},{after:260});wait(70,()=>point('ink',.8));type('typed',reply,120);rest();
+  say('Tell Sam Friday at noon works, and put it on my calendar');wait(260,()=>put('Working'));click('sam',()=>on('mailed','read1'),{after:30,x:.34});click('reply',()=>on('wrote'),{after:260});wait(70,()=>point('ink',.8));type('typed',reply,120);rest();
   click('send',()=>{on('sent');put('Sending')},{after:200});
-  wait(620,()=>{show('cal');put('Opening')});click('slot',()=>{on('making');put('Writing')},{after:330});type('title','Lunch with Sam',160);click('save',()=>{on('saved','hush');put('Listening')},{after:160});wait(450,home);wait(1900)}},
+  wait(620,()=>{show('cal');put('Working')});click('slot',()=>on('making'),{after:330});type('title','Lunch with Sam',160);click('save',()=>{on('saved','hush');put('Listening')},{after:160});wait(450,home);wait(1900)}},
  {tell:'Someone says “Open Airbnb and find a place in Miami next weekend, under two hundred a night”. Alice fills in the search, filters by price and opens a studio near the beach. She asks before paying, and books it when they say yes.',go(){
-  say('Open Airbnb and find a place in Miami next weekend, under two hundred a night',{2(){show('air');put('Opening')}});wait(180,()=>put('Searching'));
+  say('Open Airbnb and find a place in Miami next weekend, under two hundred a night',{2(){show('air')}});wait(180,()=>put('Working'));
   click('where',()=>$('where').classList.add('live'),{after:30});type('place','Miami Beach, FL',70);wait(40,()=>$('place').classList.add('set'));click('when',()=>{$('where').classList.remove('live');$('dates').textContent='Jan 15 – 17';$('dates').classList.add('set')},{after:40});click('go',()=>{on('looked');$('url').textContent='airbnb.com/s/Miami-Beach'},{after:60});
-  click('cap',()=>on('cheap'),{after:330});wait(240,()=>on('near'));click('stay',()=>{on('picked');$('url').textContent='airbnb.com/rooms';put('Reading')},{after:120,x:.4});wait(560,()=>point('book'));wait(420,()=>answer('It’s $356 for two nights. Should I book it?'));rest();
-  wait(1300,()=>on('hush'));say('Yes, book it',{},160);wait(260,()=>{off('on-ans');put('Clicking')});click('book',()=>{on('done1','hush');put('Listening');home()},{after:30});wait(2600)}},
+  click('cap',()=>on('cheap'),{after:330});wait(240,()=>on('near'));click('stay',()=>{on('picked');$('url').textContent='airbnb.com/rooms'},{after:120,x:.4});wait(560,()=>point('book'));wait(420,()=>answer('It’s $356 for two nights. Should I book it?'));rest();
+  wait(1300,()=>on('hush'));say('Yes, book it',{},160);wait(260,()=>{off('on-ans');put('Working')});click('book',()=>{on('done1','hush');put('Listening');home()},{after:30});wait(2600)}},
  {tell:'Messages is open. Someone says “Text Mom I just landed, I’ll be there by six”, and Alice sends it.',go(){show('imsg');
-  say('Text Mom I just landed, I’ll be there by six');wait(230,()=>{put('Writing');on('drafting')});type('draft',text,70);wait(200,()=>put('Sending'));
+  say('Text Mom I just landed, I’ll be there by six');wait(230,()=>{put('Working');on('drafting')});type('draft',text,70);wait(200,()=>put('Sending'));
   wait(240,()=>{off('drafting');$('draft').textContent='';on('sent','hush');$('last').textContent=text;$('late').textContent='9:41 AM';put('Listening')});rest();wait(2300)}},
  {tell:'Someone asks “What’s on my calendar today?”. Google Calendar opens, today’s events light up, and the answer shows under the notch.',go(){
-  say('What’s on my calendar today?',{4(){show('cal');put('Opening')}});wait(240,()=>{put('Reading');on('today')});wait(520,()=>answer('Three things. Standup at 10, the dentist at 1 and a call with Priya at 3.'));rest();wait(2600,()=>on('hush'));wait(500)}},
+  say('What’s on my calendar today?',{4(){show('cal')}});wait(240,()=>{put('Reading');on('today')});wait(520,()=>answer('Three things. Standup at 10, the dentist at 1 and a call with Priya at 3.'));rest();wait(2600,()=>on('hush'));wait(500)}},
  {tell:'Someone says “Play some lofi and set a timer for twenty five minutes”. A music video starts on YouTube and the timer counts down under the notch.',go(){
   say('Play some lofi and set a timer for twenty five minutes',{3(){show('yt');put('Playing')}});click('pick',()=>{on('play');$('url').textContent='youtube.com/watch';home()},{after:30,x:.6});wait(240,()=>{put('Timer set');on('on-cd')});rest();wait(1000,()=>{$('cd').textContent='24:59';on('hush')});for(const t of ['24:58','24:57','24:56'])wait(1000,()=>$('cd').textContent=t)}},
  {tell:'Someone says “Take a note, call the dentist tomorrow”. Notes opens and the note is written.',go(){
