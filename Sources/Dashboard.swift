@@ -143,7 +143,7 @@ final class Dashboard: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               { row("Answer to \u{201C}Alice\u{201D}", self.wake, tip: "Her name starts a conversation. After that she just listens. Off means only the hotkey starts it.") },
               { row("Hotkey", self.hotkey, tip: "Click to change it.") }])
         let second = y
-        card("Working", [{ row("Thinking", self.models, tip: "Smarter thinks longer before it acts. Good for hard tasks, but slower.") },
+        card("Working", [{ row("Thinking", self.models, tip: "Faster handles almost everything. Smarter is for hard tasks: slower, and it costs many times more.") },
               { row("Bypass permissions", self.auto, tip: "Say it once and she does it, with nothing to click. Buying still needs you to say yes.") },
               { row("Claude key", chip("Change", #selector(self.key))) },
               { row("Cost this month", NSView(), value: self.spend, tip: "An estimate. The Claude Console has the real bill.") }])
@@ -265,7 +265,9 @@ enum Spend {
         let p = prices.first { model.contains($0.0) } ?? prices[0]
         func n(_ k: String) -> Double { (u[k] as? NSNumber)?.doubleValue ?? 0 }
         let searches = ((u["server_tool_use"] as? [String: Any])?["web_search_requests"] as? NSNumber)?.doubleValue ?? 0
-        return (n("input_tokens") * p.1 + n("cache_creation_input_tokens") * p.1 * 1.25 + n("cache_read_input_tokens") * p.3 + n("output_tokens") * p.2) / 1e6 + searches * 0.01
+        // The small one costs five times as much when more than 100,000 tokens go along
+        let long = model.contains("haiku") && n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens") > 100_000 ? 5.0 : 1
+        return long * (n("input_tokens") * p.1 + n("cache_creation_input_tokens") * p.1 * 1.25 + n("cache_read_input_tokens") * p.3 + n("output_tokens") * p.2) / 1e6 + searches * 0.01
     }
     /// This month so far.
     static var total: Double { let d = UserDefaults.standard; return d.string(forKey: "spendMonth") == month ? d.double(forKey: "spend") : 0 }

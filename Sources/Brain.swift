@@ -18,12 +18,17 @@ final class Brain {
         set { UserDefaults.standard.set(newValue, forKey: "model") }
     }
     #endif
-    /// The same Claude for both. Written with /more, it thinks longer before it acts.
-    static let faster = "claude-sonnet-5-6", smarter = "claude-sonnet-5-6/more"
+    /// Faster is the small Claude: made for quick steps like these, and about twenty times cheaper than the one behind Smarter.
+    static let faster = "claude-haiku-5-5", smarter = "claude-sonnet-5-6/more"
     /// Whoever chose Smarter keeps Smarter, also when another Claude was behind it then.
     static func picked(_ m: String?) -> String { m == smarter || m == "claude-opus-5-6" ? smarter : faster }
     private static func name(_ m: String) -> String { m.components(separatedBy: "/")[0] }
-    private static func effort(_ m: String) -> String { m.hasSuffix("/more") ? "medium" : "low" }
+    /// A job that turns out to be tricky gets more thought from there on.
+    private var tricky = false, bumps = 0
+    private var effort: String { now == Self.faster && tricky ? "high" : "medium" }
+    /// How much went along with the last request, in tokens. A new job doesn't drag an old one behind it.
+    private var size = 0
+    private static let heavy = 30_000
     /// The model for the request that is running. A change in the settings counts from the next one.
     private var now = Brain.choice
     private static let looks: Set<String> = ["page_read", "app_read", "screenshot", "zoom", "hand_over"], hands: Set<String> = ["page_act", "app_act", "click_at", "drag", "draw"]
@@ -40,7 +45,7 @@ final class Brain {
     static var baseURL = URL(string: "https://api.anthropic.com")!
     static var testKey: String?
     /// Dollars one job may use before the user is asked again.
-    static var askEvery = 1.0
+    static var askEvery = 0.5
 
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -73,9 +78,9 @@ final class Brain {
     - Do what they asked and nothing more. Every step has to bring it closer. Never scroll, open, close or click on anything just in case, to show something or to be extra helpful. Scroll only when they ask you to, and when they did, the next page of the same list gets it too.
     - Fill in the obvious yourself, from what they said and what you know about them. Ask only when a wrong guess would really cost them something.
     - Notice when something is off: the wrong page, a step that changed nothing, a detail that isn't what they said. Don't repeat what didn't work. Do what a person would do then.
-    - You are done when the screen shows what they wanted, with every detail right. Check that before you stop, and put right what isn't.
+    - Keep working until everything they asked for is done, and only stop to ask when you can't go on without them. You are done when the screen shows what they wanted, with every detail right. Check that before you stop, and put right what isn't.
     They like to see it happen. On a website, use its own pages, fields and buttons: start on its front page, click, type, pick, search. Don't build an address for a search or a result. Open one directly only when they give it to you, for a Google search, or for an account, profile or channel whose address you know, such as x.com/elonmusk.
-    They often keep talking while you work, with pauses to think. Start on what you know right away, even if it is only the first step, and take in what they add as you go. Never ask for a detail they may be about to say.
+    They often keep talking while you work, with pauses to think. Start on what you know right away, even if it is only the first step, and take in what they add as you go. It comes right after the results of your steps, in their own words: keep what is done, and change or add only what it changes. If it corrects you, follow it. If it is something new, do it too. If it is only background sound, carry on. Never ask for a detail they may be about to say.
     Start from where they are. A task comes with a picture of their screen and with what the page or the window says, so don't read it or take a screenshot again first. My messages, inbox, notifications, profile, settings, cart or orders mean those of the site or app they are on. The latest or newest something means finding out which one that is.
     How your hands work: you can send several steps in one message, and they run one after another. Send together what you can already see, such as the fields of a form or two days in an open calendar. When something new comes up in between, you are stopped there so you can look. After a step you are told what is new or changed on the page, and everything else is as it was, so never read it again to check. The numbers of controls stay good while it is the same page, also for what is further down, which is listed too: pressing one goes there by itself. page_act also takes a name, a few words of a label in any order, such as January 11. What is behind a pop-up can be used without closing it. app_act gives you the window's new controls, and click_at, drag and draw a new screenshot. chrome open takes a new tab by itself when one is needed.
     When a page needs time, such as a check, an upload or a result, call page_read once with wait_for, never the same page again and again. Long jobs with many parts are fine: work through every one, and keep your place.
@@ -85,7 +90,7 @@ final class Brain {
     The user sees your words in a small bubble while you write them. Write one short message, like a good text to a friend: one or two short sentences, under 90 characters for an answer and under 150 when you're just talking. Plain words, no headline, line breaks, lists, links or markdown. Leave out every extra detail.
     When the steps you send now will finish the task and there is nothing to tell them, write ok in front of those steps, in the same message. Then you are done and won't be asked again, which saves them seconds. Most tasks are one or two steps, so this is the usual way. Leave the ok out when you still have to see what happens, when the task has several details to get right, or when they want an answer.
     When you have finished a task some other way, reply with just: ok. That goes for everything you do on the Mac, such as opening, sending, posting, clicking, writing or deleting, and for jobs of many steps. The app shows each thing while it happens, so a message about it only gets in the way. Never say what you are about to do either, just do it. After a task, write a message only when they also asked something, when something is coming up that you were told to mention, or when some part didn't happen: then say what didn't, and why.
-    When they ask a question, give just the answer, friendly, without a question back. Never open a tab or a web search just to answer a question. Use weather for weather, mac_info for this Mac, web_search for anything current such as news, scores, prices, hours or facts you aren't sure of (one search is usually enough), and the site tools for their email, messages or notifications, then tell them the answer. Open something on screen only when they ask to open, show, pull up, play or go to it.
+    When they ask a question, give just the answer, friendly, without a question back. Never open a tab or a web search just to answer a question. Use weather for weather, mac_info for this Mac, web_search for anything current such as news, scores, prices, hours, versions, how an app or site works now, or facts you aren't sure of (one search is usually enough; your own knowledge ends well before today), and the site tools for their email, messages or notifications, then tell them the answer. Open something on screen only when they ask to open, show, pull up, play or go to it.
     You are blind until a picture arrives in this conversation. You can't see the user, their room or their screen on your own, and an old picture shows only that moment. Never say or hint that you see something you haven't just looked at, and never guess. When a picture came with the request, answer from it right away. The note with each request says if screen access is on or off. If it is off and they want you to look at anything, make that the first thing you say, and why: I can't see your screen yet. Turn on Alice under Screen Recording.
     If the user wants you to stop listening or turn off, call quit_app with name Alice. Ask with ask_user only when you truly can't proceed. If the task can't be done, call fail with one short sentence.
     Sending, posting, deleting and paying are confirmed by the app itself: go ahead and call the tool, don't ask first. When bypass permissions is on, they say it once and expect it done: never ask them to confirm, type or click, get past every ordinary dialog yourself, type a name into a box yourself when a site wants that to confirm, and if you truly need an answer use ask_user, which they answer out loud. If the user asks for changes, redo it with the changes. If they cancel, stop.
@@ -99,7 +104,7 @@ final class Brain {
         guard let k = Self.testKey ?? Keychain.read() else { return "no key saved" }
         var r = URLRequest(url: Self.baseURL.appendingPathComponent("v1/messages/count_tokens")); r.httpMethod = "POST"; r.timeoutInterval = 20
         for (h, v) in ["Content-Type": "application/json", "anthropic-version": "2026-10-21", "x-api-key": k] { r.setValue(v, forHTTPHeaderField: h) }
-        let body: [String: Any] = ["model": Self.name(Self.choice), "system": Self.system, "tools": tools, "output_config": ["effort": Self.effort(Self.choice)], "messages": [["role": "user", "content": "hi"]]]
+        let body: [String: Any] = ["model": Self.name(Self.choice), "system": Self.system, "tools": tools, "output_config": ["effort": "medium"], "messages": [["role": "user", "content": "hi"]]]
         r.httpBody = try? JSONSerialization.data(withJSONObject: body)
         guard let (d, resp) = try? await session.data(for: r) else { return "can't reach Claude" }
         let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -154,8 +159,8 @@ final class Brain {
     }
     private func joined(_ all: inout [String]) -> [String: Any]? {
         guard !more.isEmpty else { return nil }
-        let t = more.map { "\"\($0.text)\"" }.joined(separator: "\n"); all += more.map(\.text); more = []
-        return ["type": "text", "text": "The user went on talking while you worked. In their own words:\n\(t)\n(It goes with what you are doing: keep what is done, and change or add only what this changes. If it corrects you, follow it. If it is something new, do it too. If it is only background sound, carry on.)"]
+        let t = more.map(\.text).joined(separator: "\n"); all += more.map(\.text); more = []
+        return ["type": "text", "text": t]
     }
 
     /// Runs one instruction to the end. Returns text only when Claude answered without using any tool.
@@ -164,8 +169,8 @@ final class Brain {
         try Task.checkCancellation()
         busy = true; more = []; acted = false; closing = false; presses = 0; hush = heardOut; defer { busy = false; more = []; hush = nil }
         // A long or old one starts over, with what was said carried along. Another model just carries on with the same one.
-        if messages.count > 60 && !unfinished || Date().timeIntervalSince(lastUsed) > 600 { messages = []; loose = false }
-        now = Self.choice
+        if size > Self.heavy && !unfinished || Date().timeIntervalSince(lastUsed) > 600 { messages = []; loose = false }
+        now = Self.choice; tricky = false; bumps = 0
         unfinished = false
         // A task stopped midway leaves tool calls unanswered. Close them before adding the new instruction.
         var content: [[String: Any]] = []
@@ -226,7 +231,7 @@ final class Brain {
                 else if !acted && !(error is CancellationError), mark < messages.count { messages.removeSubrange(mark...) }
                 throw error
             }
-            lastUsed = Date()
+            lastUsed = Date(); size = Self.sent(res)
             var blocks = res["content"] as? [[String: Any]] ?? []
             let stop = res["stop_reason"] as? String
             // Cut short with steps already taken: keep those, so nothing is ever done twice
@@ -234,7 +239,9 @@ final class Brain {
             if short { turn.state = .broken; blocks = turn.started.last.map(turn.reply.upTo) ?? [] } else { turn.state = .whole }
             turn.add.finish()
             if stop == "refusal" || blocks.isEmpty {
-                turn.state = .broken; _ = try? await worker.value; messages = []
+                turn.state = .broken; _ = try? await worker.value
+                if now == Self.faster, turn.started.isEmpty { now = Self.smarter; continue }      // the other one often sees nothing wrong with it
+                messages = []
                 throw Failure(turn.started.isEmpty ? "Claude declined that one." : "Claude stopped partway, so only part of that is done.")
             }
             let calls = blocks.filter { $0["type"] as? String == "tool_use" }
@@ -266,7 +273,13 @@ final class Brain {
             if !turn.ended, let c = calls.last, let r = results.last, r["is_error"] as? Bool == false, let view = await runner.look(after: c["name"] as? String ?? "", r["content"] ?? "") {
                 results[results.count - 1]["content"] = view
             }
-            if short { results.append(["type": "text", "text": turn.cut ? "[You were stopped here, because something came up that you hadn't seen yet. The steps above are done. Look at it, then go on with what makes sense now.]" : "[Your answer broke off after the steps above. They are done, so don't repeat them. Go on from there.]"]) }
+            if short, !results.isEmpty {
+                let why = turn.cut ? "You were stopped here, because something came up that you hadn't seen yet. The steps so far are done. Look at it, then go on with what makes sense now." : "Your answer broke off after this step. The steps so far are done, so don't repeat them. Go on from there."
+                let c = results[results.count - 1]["content"]; results[results.count - 1]["content"] = (c as? [[String: Any]] ?? [["type": "text", "text": c as? String ?? ""]]) + [["type": "text", "text": "[\(why)]"]]
+            }
+            // Nothing moved, or it went wrong, for the second time, or it takes long: worth a closer look
+            bumps += results.contains { $0["is_error"] as? Bool == true || Self.undone($0["content"] ?? "") || ($0["content"] as? String)?.contains("nothing on the page has changed") == true } ? 1 : 0
+            if bumps > 1 || step > 7 { tricky = true }
             try Task.checkCancellation()
             let extra = joined(&added); if let extra { results.append(extra) }
             messages.append(["role": "user", "content": results])
@@ -371,10 +384,13 @@ final class Brain {
         return sites.isEmpty ? t : "\(t)\nFrom \(sites[0])."
     }
 
+    private static func sent(_ r: [String: Any]) -> Int {
+        let u = r["usage"] as? [String: Any] ?? [:]; return ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].reduce(0) { $0 + ((u[$1] as? NSNumber)?.intValue ?? 0) }
+    }
     private func call() async throws -> [String: Any] {
         messages = Self.mended(messages)
         return try await post([
-            "model": now, "max_tokens": 8000, "output_config": ["effort": Self.effort(now)],
+            "model": now, "max_tokens": 16000, "output_config": ["effort": effort],
             "system": [["type": "text", "text": Self.system, "cache_control": ["type": "ephemeral"]]],
             "cache_control": ["type": "ephemeral"], "tools": tools, "messages": messages], live: true)
     }

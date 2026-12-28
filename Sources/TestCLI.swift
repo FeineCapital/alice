@@ -58,8 +58,8 @@ import AppKit
             ok(has(talk([search, step], [told], [["role": "assistant", "content": [["type": "web_search_tool_result", "tool_use_id": "s"], words]], ["role": "user", "content": [words]]])) == ["server_tool_use", "tool_use"], "kept once it was found")
         }
         f("turn off the music", "site pause media"); ok(Live.offs.contains("turn off") && !Live.goodbyes.contains("turn off") && !Live.offs.contains("turn off the music"), "turn off phrases")
-        ok(Brain.picked("claude-opus-5-5/fast") == Brain.faster && Brain.picked("claude-opus-5-6") == Brain.smarter && Brain.picked(nil) == Brain.faster && Brain.models.allSatisfy { Brain.picked($0.1) == $0.1 && $0.1.hasPrefix("claude-sonnet") }, "both choices are Sonnet, and nobody's choice is lost")
-        ok(abs(Spend.cost(Brain.faster, ["output_tokens": 1000, "cache_creation_input_tokens": 10000, "cache_read_input_tokens": 100000]) - 0.045) < 1e-9, "cost of Faster")
+        ok(Brain.picked("claude-opus-5-5/fast") == Brain.faster && Brain.picked("claude-sonnet-5-6") == Brain.faster && Brain.picked("claude-opus-5-6") == Brain.smarter && Brain.picked(nil) == Brain.faster && Brain.models.allSatisfy { Brain.picked($0.1) == $0.1 && !$0.1.contains("opus") }, "nobody's choice is lost")
+        ok(abs(Spend.cost(Brain.faster, ["output_tokens": 1000, "cache_creation_input_tokens": 10000, "cache_read_input_tokens": 80000]) - 0.00255) < 1e-9 && abs(Spend.cost(Brain.faster, ["output_tokens": 1000, "cache_read_input_tokens": 200000]) - 0.0125) < 1e-9, "cost of Faster")
         ok(abs(Spend.cost("claude-sonnet-5-6", ["input_tokens": 1000, "output_tokens": 500, "cache_read_input_tokens": 10000, "server_tool_use": ["web_search_requests": 1]]) - 0.018) < 1e-9, "cost")
         ok(Live.settings.contains(Live.key("Open your settings.")), "settings phrase"); f("open settings", "open_app settings")
         func woken(_ s: String) -> String? { Listener.wake.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)).flatMap { Range($0.range, in: s) }.map { String(s[$0.upperBound...]) } }

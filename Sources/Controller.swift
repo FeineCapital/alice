@@ -773,7 +773,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         Bugs.save(problem, sentence: sentence)
         // The report has what Claude said. Nobody else needs to read that
         let problem = problem.hasPrefix("Claude error") ? "That didn't go through. Say it again?" : problem
-        return Bugs.isSetup(problem) || !Fixer.canFix ? problem : problem + " Say \u{201C}fix it\u{201D}."
+        return problem
     }
     var sentence: String { current?.text ?? "" }
 
@@ -783,6 +783,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         if fixer.busy { pill.say("Still fixing"); return }
         Task {
             if fixer.ready == nil {
+                guard case .approved = await confirm("To fix it, I send my code to Claude.\nThat costs about 50 cents.", ok: "Fix") else { return }
                 pill.say("Fixing it")
                 if let no = await fixer.work(brain) { bubble.fail(no); return }
             }

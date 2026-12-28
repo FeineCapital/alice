@@ -114,7 +114,8 @@ final class Fixer {
         do {
             var original: [String: String] = [:]
             for n in names { original[n] = try String(contentsOf: src.appendingPathComponent(n), encoding: .utf8) }
-            let code = names.map { "=== \($0) ===\n\(original[$0]!)" }.joined(separator: "\n")
+            // Files it may not change don't go along: reading them costs money too
+            let code = names.filter { !Self.lockedFiles.contains($0) }.map { "=== \($0) ===\n\(original[$0]!)" }.joined(separator: "\n")
             let bugs = reports.reversed().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined(separator: "\n-----\n")
             var messages: [[String: Any]] = [["role": "user", "content": [
                 ["type": "text", "text": code, "cache_control": ["type": "ephemeral"]],
