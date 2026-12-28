@@ -247,12 +247,14 @@ enum Mac {
 
     private static var lastMedia = (action: "", at: Date.distantPast)
     /// Same as the media keys on the keyboard. Play and pause share one key, so check first which way it would go.
+    /// An app that plays things is open, so the play key has someone to go to.
+    static var playerOpen: Bool { NSWorkspace.shared.runningApplications.contains { Fast.plays(app: $0.bundleIdentifier) } }
     @MainActor static func mediaKey(_ action: String) throws -> String {
         guard let code = ["pause": 16, "resume": 16, "next": 17, "previous": 18][action] else { throw Failure("Unknown playback action.") }
         if code == 16 {
             // Chrome holds the speaker for a few seconds after pausing, so trust our own last press for a moment
             let recent = Date().timeIntervalSince(lastMedia.at) < 8
-            let playing = recent && lastMedia.action == "pause" ? false : recent && lastMedia.action == "resume" ? true : chromeIsPlaying()
+            let playing = recent && lastMedia.action == "pause" ? false : recent && lastMedia.action == "resume" ? true : chromeIsPlaying() || chromeIsPlaying("com.spotify") || chromeIsPlaying("com.apple.Music")
             if playing == (action == "resume") { return action == "pause" ? "Nothing is playing." : "Already playing." }
         }
         guard AX.trusted(prompt: true) else { throw AX.needAccess }

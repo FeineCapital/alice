@@ -443,8 +443,13 @@ final class Controller: NSObject, NSApplicationDelegate {
         let calls = live.feed(text, stable: stable, settled: settled)
         if live.dictation != nil { if !calls.isEmpty { run(calls, sentence: text) }; along(id, text, settled: stable, final: false); return }
         if stable, !settled, calls.isEmpty, let g = live.guess(text) { tools.headStart(g) }
+        if calls.isEmpty, task == nil, live.done.isEmpty, live.dictation == nil, heading.id != id, let s = Self.heads(text) {
+            // "I need a place in Miami on Airbnb for": the site opens the moment it is named
+            heading = (id, s); run([("chrome", ["action": "open", "target": s])], sentence: text); return
+        }
         if calls.isEmpty {
             // Whatever is clear so far starts now, while they go on talking
+            if !stable, early.id != id, heading.id == id || !live.done.isEmpty, let part = Live.clause(text) { startEarly(id, part); return }
             if let part = Live.before(text) { if settled || Live.opens(part) { startEarly(id, part) } }
             else if settled || stable && Live.opens(text) { startEarly(id, text) }
             return
@@ -470,7 +475,8 @@ final class Controller: NSObject, NSApplicationDelegate {
         if joins(text) { return }
         var note = ""
         // "Find me a home in Virginia on Airbnb": the site opens now, and Claude goes on from there
-        if !again, l.done.isEmpty, let site = Self.named(text) { run([("chrome", ["action": "open", "target": site])], sentence: text); note += "\n(\(site) was just opened for this.)" }
+        if heading.id == utterance { note += "\n(\(heading.site) was just opened for this.)" }
+        else if !again, l.done.isEmpty, let site = Self.named(text) { run([("chrome", ["action": "open", "target": site])], sentence: text); note += "\n(\(site) was just opened for this.)" }
         if !l.done.isEmpty { note += "\n(The whole sentence was: \"\(text)\". Already done: \(l.done.joined(separator: "; ")). Do only the rest.)" }
         if again {
             note += Self.joined
@@ -483,12 +489,21 @@ final class Controller: NSObject, NSApplicationDelegate {
     private static let on = try! NSRegularExpression(pattern: "\\b(?:on|onto|to|at|in|through|using|from) (?:the )?(\(Mac.sites.keys.filter { $0.count > 2 && !["google", "home", "claude", "discord", "chatgpt", "gemini", "grok", "medium"].contains($0) }.sorted { $0.count > $1.count }.map(NSRegularExpression.escapedPattern).joined(separator: "|")))\\b", options: .caseInsensitive)
     /// The one site a task is about, when it isn't the page in front already.
     static func named(_ text: String) -> String? {
-        let t = text.replacingOccurrences(of: "\\bair ?(?:bnb|b ?(?:n|and|&) ?b)\\b", with: "airbnb", options: [.regularExpression, .caseInsensitive])
-        guard Brain.isTask(t), !t.hasSuffix("?") else { return nil }
+        let t = plainSite(text)
+        guard Brain.isTask(t) || t.range(of: "\\b(?:i need|i want|i'd like|i'm looking for|we need|looking for|get me|find me|book me) (?:a|an|some|the|to|two|three|\\d)", options: [.regularExpression, .caseInsensitive]) != nil, !t.hasSuffix("?") else { return nil }
         let hits = Set(on.matches(in: t, range: NSRange(t.startIndex..., in: t)).compactMap { Range($0.range(at: 1), in: t).map { t[$0].lowercased() } })
         guard hits.count == 1, let s = hits.first, let h = Mac.sites[s].flatMap({ URL(string: $0)?.host }), h != Fast.here else { return nil }
         return s
     }
+    private static func plainSite(_ s: String) -> String {
+        s.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\\bair ?(?:bnb|b ?(?:n|and|&) ?b)\\b", with: "airbnb", options: [.regularExpression, .caseInsensitive]).replacingOccurrences(of: "\\ban airbnb\\b", with: "a place on airbnb", options: [.regularExpression, .caseInsensitive])
+    }
+    /// The site to open while they are still talking: named in full, with more words after it, and nothing that turns it around.
+    static func heads(_ text: String) -> String? {
+        guard let s = named(text), let r = plainSite(text).range(of: s, options: [.caseInsensitive, .backwards]), plainSite(text)[r.upperBound...].contains(where: \.isLetter), text.range(of: "\\b(?:not|don['\u{2019}]?t|never|without|instead)\\b", options: [.regularExpression, .caseInsensitive]) == nil else { return nil }
+        return s
+    }
+    private var heading: (id: Int, site: String) = (-2, "")
     /// "No, not that one", "wait": that stops her at once, so it doesn't join.
     private static let turnsBack = "^(?:oh |um |uh )?(?:no|nope|don['\u{2019}]?t|do not|wait|hold on|actually|cancel|never ?mind|stop|scratch that|not|instead|i mean|i meant)\\b"
     /// The sentences that make up the job she is on.

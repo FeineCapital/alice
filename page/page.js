@@ -415,9 +415,23 @@ if (!window.__alice) window.__alice = (() => {
   /** Nothing had changed yet. Some things take a moment. */
   J.later = () => outcome(false, true);
 
+  const shows = t => { t = t.toLowerCase(); return scan().lines.some(l => l.toLowerCase().includes(t)); };
+  /** The same button several times: a guest counter up to four, a calendar until the right month is there. */
+  const again = async a => {
+    let el = refs[a.ref - base - 1]; if (!el || J.risk(el)) return;
+    const name = label(el), here = location.pathname;
+    for (let i = 1, n = a.until ? 36 : Math.min(a.times, 20); i < n; i++) {
+      // The next press counts only once the one before has done something
+      for (let k = 0; k < 7; k++) { const old = was && was.last || was?.said; await sleep(60); if (a.until && shows(a.until)) return; const now = says(scan()); if (was) was.last = now; if (!a.until && now !== old) break; }
+      if (!el.isConnected) el = [...document.querySelectorAll(CTRL)].find(e => label(e) === name && visible(e));
+      if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true' || leaving || location.pathname !== here) return;
+      J.fire(el);
+    }
+  };
   J.act = async a => {
     turn++; touched++; acting = true; if (a.seen && latest) look = latest; was = null;
-    try { const r = await act(a); return r.confirm || r.human || !was ? r : { ...r, ...await outcome(a.action === 'type' && !a.enter) }; } finally { acting = false; }
+    if (a.action === 'click' && a.until && shows(a.until)) { acting = false; return { news: `"${a.until}" is there already, so nothing was pressed.`, top: base + refs.length }; }
+    try { const r = await act(a); if (a.action === 'click' && a.ref && !r.confirm && !r.human && (a.until || a.times > 1)) await again(a); return r.confirm || r.human || !was ? r : { ...r, ...await outcome(a.action === 'type' && !a.enter) }; } finally { acting = false; }
   };
   const act = async a => {
     const h = J.human(); if (h) return { human: h };

@@ -239,6 +239,12 @@ import AppKit
         Memory.learn("message the calendar group hi", "site", ["site": "discord", "action": "send", "text": "hi"]); f("message the calendar group hi", "claude")
         try? Memory.add("My calendar is in Outlook now"); f("open my calendar", "claude")
         Memory.facts = []; f("open my calendar", "open_app calendar"); try? Memory.add("Remember: when I say home, I mean Google Home"); ok(Memory.facts == ["When I say home, I mean Google Home"], "saved cleanly: \(Memory.facts)"); Memory.facts = keep
+        // Rules that were only about one moment, and what starts while they talk
+        for t in ["You should have opened up a new tab", "When I meant homepage I meant of YouTube", "That was the wrong one", "I meant the other one"] { ok(!Memory.lasting(t), "about one moment: \(t)") }
+        for t in ["When I say calendar, I mean Google Calendar", "Never show me ads", "Always open links in a new tab", "I shouldn't have to say remember", "My calendar is in Outlook now", "You can always skip the intro"] { ok(Memory.lasting(t), "a rule: \(t)") }
+        for (t, s) in [("I need a place in Miami on Airbnb for", "airbnb"), ("find me an Airbnb in", "airbnb"), ("I need a place in Miami on Airbnb", nil), ("don't go to Airbnb for that", nil), ("I was on Airbnb yesterday and", nil), ("look up shoes on Amazon under", "amazon")] as [(String, String?)] { ok(Controller.heads(t) == s, "opens early: \(t) gave \(Controller.heads(t) ?? "nothing")") }
+        ok(Live.clause("go to Airbnb and look up a place in Miami for") == "go to Airbnb and look up a place in Miami" && Live.clause("go to Airbnb and search for") == nil && Live.clause("go to Airbnb and search for Miami from") == "go to Airbnb and search for Miami", "enough to begin")
+        Fast.here = "www.airbnb.com"; ok(Fast.match("search for Miami") == nil && Fast.match("google Miami")?.tool == "chrome", "search on the page in front"); Fast.here = nil; ok(Fast.match("search for Miami")?.tool == "chrome", "search with nothing open")
         // The pill says what is going on
         for (t, w) in ["fill out this form with my name and my email": "Working", "so basically I need you to fill out this form": "Working", "read this and let me know what it says": "Reading", "Alice, can you read this article": "Reading", "summarize this page": "Reading", "what's on my calendar today": "Reading", "what does my latest email say": "Reading", "read this and then fill out the form": "Working", "can you see my screen": "Looking", "look at my screen and click the blue button": "Working", "who won the game last night": "Thinking", "how do I change my wallpaper": "Thinking", "tell me what the capital of France is": "Thinking", "I bought a new bike today": "Thinking", "go to Airbnb and find me a place in Miami": "Working", "order me a pizza": "Working", "click on the first one": "Working", "find me a good laptop": "Working", "compare these two laptops": "Working"] { ok(Status.job(t) == w, "status: \(t) gave \(Status.job(t)), wanted \(w)") }
         ok(Status.word("chrome", ["action": "open", "target": "https://www.youtube.com/results?search_query=lofi"]) == "Searching" && Status.word("chrome", ["action": "open", "target": "youtube"]) == "Opening", "status of quick things")
@@ -356,9 +362,9 @@ import AppKit
                     var t: [String] = []
                     for w in l.components(separatedBy: " ") {
                         if w == "|" { c.spoken(n, t.joined(separator: " "), stable: true); try? await Task.sleep(nanoseconds: 300_000_000); continue }
-                        t.append(w); c.spoken(n, t.joined(separator: " "), stable: false); try? await Task.sleep(nanoseconds: 60_000_000)
+                        t.append(w); c.spoken(n, t.joined(separator: " "), stable: false); try? await Task.sleep(nanoseconds: UInt64((Double(env["PACE"] ?? "") ?? 0.06) * 1e9))
                     }
-                    c.spokenEnd(n, t.joined(separator: " "))
+                    print("SAID IT ALL"); c.spokenEnd(n, t.joined(separator: " "))
                     try? await Task.sleep(nanoseconds: 700_000_000)
                     print("  -> state", c.state, "micOff", c.micOff)
                 }

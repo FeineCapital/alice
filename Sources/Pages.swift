@@ -88,6 +88,14 @@ final class Pages {
         var seen = Set([f.tab.host]); let others = ((try? await Chrome.tabs()) ?? []).map(\.host).filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(8)
         return (f.title.trimmingCharacters(in: .whitespacesAndNewlines), (u.host ?? "") + u.path, f.tab.host, Array(others))
     }
+    /// Pauses what plays in Chrome, or goes on with it, inside the page itself. The play key on the keyboard opens Apple Music when nothing answers it.
+    func media(pause: Bool) async -> Bool {
+        guard let front = try? await active() else { return false }
+        let js = "(()=>{const b=document.querySelector('.playControls__play');if(b){if(b.classList.contains('playing')!==\(pause))return 'n';b.click();return 'y'}const m=[...document.querySelectorAll('video,audio')].filter(e=>\(pause ? "!e.paused&&!e.ended" : "e.paused&&e.currentTime>0&&!e.ended"));m.forEach(e=>e.\(pause ? "pause" : "play")());return m.length?'y':'n'})()"
+        let rest = ((try? await Chrome.tabs()) ?? []).filter { $0.id != front.id && Fast.plays(host: $0.host) }
+        for t in [front] + rest.prefix(8) { if (try? await Chrome.js(js, in: t, secs: 1.2)) == "y" { return true } }
+        return false
+    }
     /// What the page in front says right now, without waiting for anything. Its numbers work with page_act.
     func glance() async -> String? {
         guard on, let t = try? await active(), let r = try? await page(t, "read", [false, top], secs: 2) as? [String: Any] else { return nil }

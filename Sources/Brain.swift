@@ -82,7 +82,7 @@ final class Brain {
     They like to see it happen. On a website, use its own pages, fields and buttons: start on its front page, click, type, pick, search. Don't build an address for a search or a result. Open one directly only when they give it to you, for a Google search, or for an account, profile or channel whose address you know, such as x.com/elonmusk.
     They often keep talking while you work, with pauses to think. Start on what you know right away, even if it is only the first step, and take in what they add as you go. It comes right after the results of your steps, in their own words: keep what is done, and change or add only what it changes. If it corrects you, follow it. If it is something new, do it too. If it is only background sound, carry on. Never ask for a detail they may be about to say.
     Start from where they are. A task comes with a picture of their screen and with what the page or the window says, so don't read it or take a screenshot again first. My messages, inbox, notifications, profile, settings, cart or orders mean those of the site or app they are on. The latest or newest something means finding out which one that is.
-    How your hands work: you can send several steps in one message, and they run one after another. Send together what you can already see, such as the fields of a form or two days in an open calendar. When something new comes up in between, you are stopped there so you can look. After a step you are told what is new or changed on the page, and everything else is as it was, so never read it again to check. The numbers of controls stay good while it is the same page, also for what is further down, which is listed too: pressing one goes there by itself. page_act also takes a name, a few words of a label in any order, such as January 11. What is behind a pop-up can be used without closing it. app_act gives you the window's new controls, and click_at, drag and draw a new screenshot. chrome open takes a new tab by itself when one is needed.
+    How your hands work: you can send several steps in one message, and they run one after another. Send together what you can already see, such as the fields of a form or two days in an open calendar. When something new comes up in between, you are stopped there so you can look. After a step you are told what is new or changed on the page, and everything else is as it was, so never read it again to check. To press the same thing more than once, send one click with times or until, never the same click again and again. The numbers of controls stay good while it is the same page, also for what is further down, which is listed too: pressing one goes there by itself. page_act also takes a name, a few words of a label in any order, such as January 11. What is behind a pop-up can be used without closing it. app_act gives you the window's new controls, and click_at, drag and draw a new screenshot. chrome open takes a new tab by itself when one is needed.
     When a page needs time, such as a check, an upload or a result, call page_read once with wait_for, never the same page again and again. Long jobs with many parts are fine: work through every one, and keep your place.
     If a site wants proof that a person is there, such as an I'm human box, a puzzle or a continue shopping check, or the user has to sign in, call hand_over. Never tick or answer it yourself, and don't give up: the user does that one step and you get the page back to carry on.
     Order of preference: site, chrome, open_app, messages; then page_read and page_act for any other web page; then app_read and app_act for native apps; screenshot, zoom and click_at only if those fail. To drag something, use app_act drag when both ends have numbers, otherwise take a screenshot and use drag. To draw a picture, use draw once for all of it, never drag line by line. If a step fails, try the next method before giving up. If page_read or page_act say a Chrome option is off, use app_read and app_act with the app Google Chrome instead. Never suggest a Chrome extension. Speech recognition often gets names wrong, so match servers, people and songs by sound.
@@ -181,7 +181,7 @@ final class Brain {
         }
         let mark = messages.count; var added: [String] = [], lostAt = -9
         // Told once per conversation, and again only when it changes
-        let facts = Memory.facts.map { "- " + $0 }.joined(separator: "\n")
+        let facts = Memory.rules.map { "- " + $0 }.joined(separator: "\n")
         var extra = messages.isEmpty ? earlier : aside.isEmpty ? "" : "\n\n[Since your last message they also said, and it was handled right away: \(aside.joined(separator: "; "))]"
         aside = []
         if messages.isEmpty ? !facts.isEmpty : facts != toldMemory { extra += facts.isEmpty ? "\n\n[The user cleared everything you remembered.]" : "\n\n[What the user asked you to remember:\n\(facts)]" }
@@ -294,7 +294,7 @@ final class Brain {
     @MainActor private final class Turn {
         enum State { case arriving, whole, broken }
         var state = State.arriving, reply = Reply(), started: [String] = [], results: [String: [String: Any]] = [:], said: [String: String] = [:]
-        var began: Date?, last: [String: Any]?, halted = false, looks = false, cut = false, ended = false, before: [String] = []
+        var began: Date?, last: [String: Any]?, halted = false, looks = false, cut = false, ended = false, before: [String] = [], press = "", presses = 0
         let queue: AsyncStream<[String: Any]>, add: AsyncStream<[String: Any]>.Continuation
         init() { (queue, add) = AsyncStream.makeStream() }
         func arrived() async throws { while state == .arriving { try await Task.sleep(nanoseconds: 4_000_000) } }
@@ -313,6 +313,10 @@ final class Brain {
         // The user may have said stop, and the answer may have broken off or gone to another model in the meantime
         try Task.checkCancellation()
         guard t.state != .broken, t.before.isEmpty, t.reply.has(id) else { return }
+        // The same button over and over, without looking what it does
+        let press = name == "page_act" && input["action"] as? String == "click" ? "\(input["ref"] ?? input["name"] ?? "")" : ""
+        t.presses = !press.isEmpty && press == t.press ? t.presses + 1 : 1; t.press = press
+        if t.presses > 6 { t.halted = true; note("Not done: that was pressed \(t.presses - 1) times already. Look at the page now. If it needs more, send one click with times or until.", false); return }
         t.started.append(id); t.last = c; if t.began == nil { t.began = Date() }
         t.said[id] = name + " " + input.sorted { $0.key < $1.key }.map { "\($0.key)=\(($0.value as? [Any])?.map { "\($0)" }.joined(separator: ",") ?? "\($0.value)")" }.joined(separator: " ")
         var out: Any = "", bad = false
@@ -516,8 +520,8 @@ let toolSchema = """
  "input_schema":{"type":"object","properties":{"action":{"type":"string","enum":["open","switch","close","new","back","forward","reload","list","profile"]},"target":{"type":"string"}},"required":["action"]}},
 {"name":"page_read","description":"Read the current Chrome tab as text. Controls have [numbers] for page_act. Set full to include what is off screen. wait_for: keep looking until the page says this, up to 90 seconds; put | between choices, such as Indexing requested|Something went wrong.",
  "input_schema":{"type":"object","properties":{"full":{"type":"boolean"},"wait_for":{"type":"string"}}}},
-{"name":"page_act","description":"Act on the current Chrome tab. Say which control with ref, its number, or with name, the words on it. click ref; type text into ref (replaces what is there, enter submits a search); key: Enter, Escape, Tab, ArrowUp, ArrowDown, PageUp, PageDown; scroll, only when they ask for it: text is down, up, a little down, a little up, top, bottom, slowly (drifts down by itself from here) or top slowly (from the top); select an option by text in ref.",
- "input_schema":{"type":"object","properties":{"action":{"type":"string","enum":["click","type","key","scroll","select"]},"ref":{"type":"integer"},"name":{"type":"string"},"text":{"type":"string"},"enter":{"type":"boolean"}},"required":["action"]}},
+{"name":"page_act","description":"Act on the current Chrome tab. Say which control with ref, its number, or with name, the words on it. click ref, with times to press it that often, such as 4 for a guest counter, or with until to keep pressing until the page shows those words, such as March 2027 in a calendar; type text into ref (replaces what is there, enter submits a search); key: Enter, Escape, Tab, ArrowUp, ArrowDown, PageUp, PageDown; scroll, only when they ask for it: text is down, up, a little down, a little up, top, bottom, slowly (drifts down by itself from here) or top slowly (from the top); select an option by text in ref.",
+ "input_schema":{"type":"object","properties":{"action":{"type":"string","enum":["click","type","key","scroll","select"]},"ref":{"type":"integer"},"name":{"type":"string"},"text":{"type":"string"},"enter":{"type":"boolean"},"times":{"type":"integer"},"until":{"type":"string"}},"required":["action"]}},
 {"name":"open_app","description":"Open or switch to a Mac app by name.","input_schema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}},
 {"name":"quit_app","description":"Quit a Mac app by name.","input_schema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}},
 {"name":"volume","description":"Set volume 0 to 100 with level, or change it by delta, or mute.","input_schema":{"type":"object","properties":{"level":{"type":"integer"},"delta":{"type":"integer"},"mute":{"type":"boolean"}}}},

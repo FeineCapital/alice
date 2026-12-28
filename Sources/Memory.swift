@@ -30,9 +30,13 @@ enum Memory {
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         }
     }
+    /// What counts as a rule. "You should have opened a new tab" and "when I meant the homepage" were about one moment, and following them later goes wrong.
+    static var rules: [String] { facts.filter(lasting) }
+    static func lasting(_ s: String) -> Bool { plain(s).range(of: "^(?:no,? |but )?(?:you|she|it|that) (?:should|could|shouldn't|didn't|did|was|were|wasn't|had)\\b|^when i (?:meant|said|asked|told)\\b|^i (?:meant|said)\\b", options: .regularExpression) == nil }
     static func add(_ s: String) throws {
         var t = s.replacingOccurrences(of: "^\\s*(?:please )?(?:remember|memorize)(?: that| this)?\\s*[:,]?\\s+", with: "", options: [.regularExpression, .caseInsensitive]).trimmingCharacters(in: CharacterSet(charactersIn: " .,:\n")); t = t.prefix(1).uppercased() + t.dropFirst()
         guard t.count > 2 else { throw Failure("Remember what?") }
+        guard lasting(t) else { throw Failure("Not kept: that was about just now, not a rule for later.") }
         guard !isSecret(t) else { throw Failure("I don't keep passwords or card numbers.") }
         var all = facts
         if all.contains(where: { $0.lowercased() == t.lowercased() }) { return }
@@ -78,7 +82,7 @@ enum Memory {
     /// The site that one of their rules names for a plain word, such as google calendar for calendar. Nil when it isn't clear.
     static func means(_ word: String) -> String? {
         guard word.count > 3 else { return nil }
-        let hits = Set(facts.flatMap { f -> [String] in
+        let hits = Set(rules.flatMap { f -> [String] in
             let t = plain(f)
             return Mac.sites.keys.filter { n in
                 let w = n.split(separator: " ").map(String.init)
@@ -87,12 +91,12 @@ enum Memory {
             }
         })
         // Another rule about the same thing: Claude weighs them
-        guard hits.count == 1, let n = hits.first, facts.allSatisfy({ let t = plain($0); return t.range(of: "\\b" + word + "\\b", options: .regularExpression) == nil || t.contains(n) }) else { return nil }
+        guard hits.count == 1, let n = hits.first, rules.allSatisfy({ let t = plain($0); return t.range(of: "\\b" + word + "\\b", options: .regularExpression) == nil || t.contains(n) }) else { return nil }
         return n
     }
     /// True when something the user saved touches this command, so the saved words decide and not the quick meaning.
     static func needed(for said: String) -> Bool {
-        let all = facts
+        let all = rules
         guard !all.isEmpty else { return false }
         let s = plain(said)
         if s.range(of: "\\b(?:something|anything|music|songs?|stuff|videos?)\\b.*\\bi(?:'d|'ll|'m)?\\b|\\b(?:my|the) (?:usual|favou?rites?)\\b", options: .regularExpression) != nil { return true }

@@ -186,7 +186,7 @@ struct Live {
             switch c.tool {
             case "open_app": site = nil; app = (c.input["name"] as? String)?.lowercased()
             case "quit_app": site = nil; app = nil
-            case "chrome": if c.input["action"] as? String == "open" { let t = c.input["target"] as? String ?? ""; app = Self.has(Self.chats, t) ? t : nil; site = Mac.searchSite(t) ?? (Mac.searches[t] != nil ? t : nil) ?? (["youtube", "soundcloud", "gmail", "x", "twitter"].contains(t) ? (t == "twitter" ? "x" : t) : nil) }
+            case "chrome": if c.input["action"] as? String == "open" { let t = c.input["target"] as? String ?? ""; app = Self.has(Self.chats, t) ? t : nil; site = Mac.searchSite(t) ?? (Mac.searches[t] != nil ? t : nil) ?? (["youtube", "soundcloud", "gmail", "x", "twitter"].contains(t) ? (t == "twitter" ? "x" : t) : nil) ?? (Mac.sites[t] != nil ? t : nil) }
             case "site": if let s = c.input["site"] as? String, s != "media" { site = s }
             default: break
             }
@@ -230,6 +230,12 @@ struct Live {
         while let l = w.last, joiners.contains(plain(l)) || ["so", "um", "uh", "uhm", "umm", "er"].contains(plain(l)) { w.removeLast() }
         n -= w.count; let t = w.joined(separator: " ")
         return n > 0 && w.count > 1 && !dangling(t) ? t : nil
+    }
+    /// "Go to Airbnb and look up a place in Miami for": who and when are still coming, but what stands before the "for" is enough to begin.
+    static func clause(_ s: String) -> String? {
+        let w = s.split(separator: " ").map(String.init)
+        for i in w.indices.dropFirst(5) where ["for", "from", "with", "and", "then", "between", "starting", "under"].contains(plain(w[i])) { let t = w[..<i].joined(separator: " "); if !dangling(t) { return t } }
+        return nil
     }
     /// Going somewhere can start at once. It is easily changed if the rest turns out different.
     static func opens(_ s: String) -> Bool { key(s).range(of: "^(?:(?:hey|alice|ok|okay|so|now|please|can you|could you|i want you to|go ahead and|alright|yo) )*(?:open|open up|go to|go on|go onto|pull up|bring up|take me to|get on|hop on|launch) \\w{3,}", options: .regularExpression) != nil }

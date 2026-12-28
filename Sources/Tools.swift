@@ -149,6 +149,10 @@ final class Tools {
             if reads, !Safety.askedFor(what.hasPrefix("un") ? String(what.dropFirst(2)) : what, said: ui.said), let no = try await confirm(what.capitalized, to: "this post on X", text: "") { return no }
             let t = try await site("x", what, only(a, ["url"])) as? String ?? "Done"
             ui.pill.say(t); return t + "."
+        case "site" where reads && ["pause", "resume", "next", "previous", "play", "likes", "skip"].contains(s("action").lowercased()) && !ui.said.contains(where: { $0.range(of: "\\b(?:play|playing|pause|unpause|stop|resume|music|songs?|tracks?|videos?|youtube|soundcloud|spotify|listen|watch|skip|next|previous|mute|quiet|sound|continue|lofi)\\b", options: [.regularExpression, .caseInsensitive]) != nil }):
+            return "Not done: they said nothing about music or videos. Go on with what they asked."
+        case "site" where ["search", "play"].contains(s("action").lowercased()) && ["youtube", "soundcloud"].contains(s("site")) && s("query").trimmingCharacters(in: .whitespaces).isEmpty:
+            throw Failure("Search for what? query is needed.")
         case "site": return try await site(s("site"), s("action").lowercased(), only(a, ["query", "text", "url", "index", "to", "subject", "target", "server"]))
         case "chrome": return try await chrome(s("action"), s("target"), reads)
         case "hand_over": return try await handOver(s("what"))
@@ -161,7 +165,7 @@ final class Tools {
             func there() -> Bool { let t = "\(r)"; return want.contains { t.localizedCaseInsensitiveContains($0) } }
             while !there(), Date() < end { try await Task.sleep(nanoseconds: 1_000_000_000); r = try await ext("page.read", full) }
             return there() ? r : "Waited 90 seconds and it still doesn't say that. The page now:\n\(r)"
-        case "page_act": return try await ext("page.act", only(a, ["action", "ref", "name", "nth", "text", "enter"]))
+        case "page_act": return try await ext("page.act", only(a, ["action", "ref", "name", "nth", "text", "enter", "times", "until"]))
         case "open_app":
             guard let u = Mac.findApp(s("name")) else { throw Failure("No app named \(s("name")).") }
             try await Mac.open(u); if Bundle(url: u)?.bundleIdentifier == Mac.chromeID { try await readyChrome() }; return "Opened."
@@ -431,6 +435,8 @@ final class Tools {
     private var mine = Set<String>()
     private func chrome(_ action: String, _ target: String, _ reads: Bool) async throws -> Any {
         if action == "profile" { return try await profile(target) }
+        // A new tab for something: that one tab, and nothing empty next to it
+        if action == "new", !target.isEmpty { mine.remove(Mac.webURL(target)?.host ?? ""); return try await chrome("open", Mac.webURL(target)?.absoluteString ?? target, reads) }
         try await readyChrome()
         if action == "open" {
             guard let u = Mac.webURL(target), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { throw Failure("That isn't a web address.") }
@@ -488,6 +494,10 @@ final class Tools {
         if inside, site == "discord" { return try await ext("site.discord.\(action)", a) }
         if site == "discord", let r = try await discordByKeyboard(action, a) { return r }
         if ["media", "youtube", "soundcloud"].contains(site), ["pause", "resume", "next", "previous"].contains(action) {
+            if ["pause", "resume"].contains(action) {
+                if inside, await pages.media(pause: action == "pause") { return "Done." }
+                if !Mac.playerOpen { if action == "pause" { return "Nothing is playing." }; throw Failure("Nothing started to play.") }
+            }
             let r = try Mac.mediaKey(action)
             #if !TESTCLI
             // The key was pressed, but was there anything to play?
